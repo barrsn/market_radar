@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Market Radar Professional</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#radarTable">Skip to radar results</a>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <button id="sidebarToggle" class="icon-button mobile-only" aria-label="Toggle setup library">☰</button>
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <div class="brand-line"><strong id="appName">MARKET RADAR</strong><span id="version" class="version"></span></div>
+          <div class="brand-subtitle">US equities research scanner</div>
+        </div>
+      </div>
+      <div class="status-cluster" aria-live="polite">
+        <span id="backendStatus" class="status-pill neutral"><i></i>Backend checking</span>
+        <span id="dataMode" class="status-pill neutral">Data -</span>
+        <span id="session" class="status-pill neutral">Session -</span>
+        <span id="freshness" class="status-pill neutral">As-of -</span>
+        <span id="regimePill" class="status-pill neutral hidden">Market -</span>
+        <span class="research-badge">RESEARCH ONLY · NO EXECUTION</span>
+      </div>
+      <div class="top-actions">
+        <button id="commandPaletteButton" class="ghost-button" title="Command palette (Ctrl+K)">Commands <kbd>Ctrl K</kbd></button>
+        <button id="themeToggle" class="icon-button" aria-pressed="false" aria-label="Toggle light theme">☀</button>
+        <button id="densityToggle" class="icon-button" aria-label="Toggle table density" title="Toggle density">≡</button>
+      </div>
+    </header>
+
+    <div class="body-grid">
+      <aside id="setupSidebar" class="setup-sidebar" aria-label="Setup library">
+        <div class="sidebar-header">
+          <div>
+            <span class="eyebrow">Scanner Library</span>
+            <h1>Setups</h1>
+          </div>
+          <span id="setupCount" class="count-badge">0</span>
+        </div>
+        <div class="sidebar-search">
+          <input id="setupSearch" type="search" placeholder="Search setups" aria-label="Search setups">
+        </div>
+        <div id="quickPresets" class="quick-presets" aria-label="Quick scan presets">
+          <button data-preset="opportunity">Opportunity Radar</button>
+          <button data-preset="leaders">Daily Leaders</button>
+          <button data-preset="contraction">Contraction</button>
+          <button data-preset="vsa">VSA / Wyckoff</button>
+          <button data-preset="bases">Base Patterns</button>
+          <button data-preset="rsLeaders">RS Leaders</button>
+        </div>
+        <nav id="setupLibrary" class="setup-library" aria-label="Available scanner setups"></nav>
+        <div class="sidebar-footer">
+          <button id="setupDetailsButton" class="secondary-button full-width">Setup definition</button>
+          <div class="keyboard-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>Enter</kbd> open</div>
+        </div>
+      </aside>
+
+      <main class="main-workspace">
+        <section class="control-deck" aria-label="Scanner controls">
+          <div class="primary-controls">
+            <label class="control-field wide"><span>Selected setup</span><select id="setup" aria-label="Selected setup"></select></label>
+            <details id="setupMulti" class="column-chooser"><summary class="chip-toggle" id="setupMultiSummary" title="Scan several setups at once as one ad-hoc pack">Setups: 1</summary><div class="column-chooser-body"><div class="preset-row"><button type="button" class="link-button" id="setupMultiAll">All</button><button type="button" class="link-button" id="setupMultiNone">None</button><span id="setupMultiHint" class="panel-meta">Unchecked = use the single setup above</span></div><div id="setupMultiBody"></div></div></details>
+            <fieldset class="timeframe-group"><legend>Timeframes</legend><div id="timeframeButtons" class="segmented" role="group" aria-label="Timeframes; click to toggle, at least one stays selected"><button data-value="5m">5m</button><button data-value="15m">15m</button><button data-value="1h">1h</button><button data-value="1d" class="active">1D</button></div></fieldset>
+            <label class="control-field"><span>Universe</span><select id="universe"></select></label>
+            <label class="control-field"><span>Provider</span><select id="provider"><option value="auto">Auto</option><option value="tvremix">TVREMIX MCP</option><option value="local">algotds local</option><option value="alpaca">Alpaca (broker data)</option><option value="yahoo">Yahoo</option><option value="demo">Demo</option></select></label>
+            <label class="control-field"><span>Scan mode</span><select id="scanMode"><option value="auto">Auto optimized</option><option value="two_stage">Full-market two-stage</option><option value="direct">Direct detail</option></select></label>
+            <button id="run" class="run-button"><span class="run-icon">▶</span><span>Run Scan</span><kbd>R</kbd></button>
+            <button id="cancel" class="danger-button" disabled>Cancel</button>
+          </div>
+          <div class="secondary-controls">
+            <label class="mini-field"><span>Min price</span><input id="minPrice" type="number" min="0" step="1" value="1"></label>
+            <label class="mini-field"><span>Max price</span><input id="maxPrice" type="number" min="0" step="10" value="1000000"></label>
+            <label class="mini-field"><span>Min avg volume</span><input id="liquidity" type="number" min="0" step="100000" value="500000"></label>
+            <label class="mini-field"><span>Min $ volume</span><input id="dollarVolume" type="number" min="0" step="1000000" value="20000000"></label>
+            <label class="mini-field"><span>Detailed candidates</span><input id="candidates" type="number" min="1" max="1000" value="80"></label>
+            <label class="mini-field"><span>Result limit</span><input id="limit" type="number" min="1" max="1000" value="200"></label>
+            <label class="mini-field"><span>Sort</span><select id="sort"><option value="setup_quality">Quality</option><option value="relative_volume">Relative volume</option><option value="dollar_volume">Dollar volume</option><option value="change_1">Change</option><option value="rs_rating">RS rating</option><option value="symbol">Symbol</option></select></label>
+            <label class="mini-field filter-field"><span>Filter <abbr title="Clauses joined by and. Fields: setup_quality, price, change_1, relative_volume, dollar_volume, avg_volume_20, rs_rating, rs_score, evidence.&lt;key&gt;. Operators: &gt; &gt;= &lt; &lt;= == !=">?</abbr></span><input id="filterExpression" type="text" maxlength="400" spellcheck="false" autocomplete="off" placeholder="rs_rating >= 80 and relative_volume > 1.5" aria-label="Post-match filter expression"></label>
+            <div class="deck-actions">
+              <button id="saveScan" class="ghost-button">Save</button>
+              <button id="savedScans" class="ghost-button">Saved</button>
+              <button id="snapshots" class="ghost-button">History</button>
+              <button id="export" class="ghost-button" disabled>Export Handoff</button>
+              <button id="refreshUniverse" class="ghost-button" title="Refresh official US symbol directory">Refresh US catalog</button>
+              <label class="mini-field"><span>Auto re-scan</span><select id="autoRescan"><option value="0">Off</option><option value="5">Every 5 min</option><option value="15">Every 15 min</option><option value="60">Every hour</option></select></label>
+            </div>
+          </div>
+        </section>
+
+        <div id="banner" class="banner hidden" role="status"></div>
+        <div id="toasts" class="toasts" aria-live="assertive"></div>
+        <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
+          <div class="progress-copy"><strong id="progressStage">Starting</strong><span id="progressMessage">Preparing scan</span></div>
+          <div class="progress-track"><span id="progressBar"></span></div>
+          <div id="progressPercent" class="progress-value">0%</div>
+        </section>
+
+        <section class="kpi-strip" aria-label="Scan summary">
+          <article><span>Matches</span><strong id="kpiMatches">-</strong><small id="kpiRawMatches">No scan</small></article>
+          <article><span>Detailed coverage</span><strong id="kpiDetailCoverage">-</strong><small id="kpiEvaluated">0 evaluated</small></article>
+          <article><span>Market coverage</span><strong id="kpiMarketCoverage">-</strong><small id="kpiCatalog">0 catalog</small></article>
+          <article><span>Duration</span><strong id="kpiDuration">-</strong><small id="kpiScope">-</small></article>
+          <article><span>Breadth</span><strong id="kpiBreadth">-</strong><small id="kpiBreadthDetail">Snapshot unavailable</small></article>
+          <article><span>Data quality</span><strong id="kpiQuality">-</strong><small id="kpiFailures">0 failures</small></article>
+        </section>
+
+        <section class="workspace-grid">
+          <section class="panel radar-panel">
+            <header class="panel-header">
+              <div><span class="eyebrow">Live Results</span><h2>Radar Grid</h2></div>
+              <div class="panel-tools">
+                <label class="table-search"><span class="sr-only">Filter symbols</span><input id="rowSearch" type="search" placeholder="Filter symbol or setup"></label>
+                <button id="liveQuotes" class="chip-toggle live-toggle" aria-pressed="false" title="Refresh last prices for the visible rows every 30 seconds"><i></i>Live prices</button>
+                <span id="quotesStatus" class="panel-meta"></span>
+                <span id="streamStatus" class="panel-meta" aria-live="off"></span>
+                <span id="counts" class="panel-meta">No scan</span>
+                <details id="columnChooser" class="column-chooser"><summary class="chip-toggle" title="Choose columns">Columns</summary><div class="column-chooser-body"><div class="preset-row"><label for="columnPreset">Layout</label><select id="columnPreset"><option value="">Custom</option></select></div><div id="columnChooserBody"></div></div></details>
+              </div>
+            </header>
+            <div class="table-container">
+              <table id="radarTable" role="grid" aria-label="Scanner results">
+                <thead><tr>
+                  <th data-sort="rank" class="rank-column">#</th>
+                  <th data-sort="symbol" class="sticky-symbol">Symbol</th>
+                  <th data-sort="matched_setup_name">Setup</th>
+                  <th data-col="tf" data-sort="timeframe" title="Timeframe the row was evaluated on (multi-timeframe scans)">TF</th>
+                  <th data-sort="setup_side">Side</th>
+                  <th data-sort="setup_quality">Quality</th>
+                  <th data-col="rs" data-sort="rs_rating" title="Weighted 3/6/9/12-month return percentile within this scan (1-99)">RS</th>
+                  <th data-col="rsd" data-sort="rs_change_5" title="RS rating change over the last 5 bars">RS Δ5</th>
+                  <th data-col="spark" title="Last 30 completed closes">Trend</th>
+                  <th data-col="price" data-sort="price" title="Close of the scan decision bar">Price</th>
+                  <th data-col="last" title="Latest quote (delayed where the source is delayed)">Last</th>
+                  <th data-col="change" data-sort="change_1">Change</th>
+                  <th data-col="rvol" data-sort="relative_volume" title="Bar volume vs 20-bar average; intraday scans also show time-of-day RVOL">RVOL</th>
+                  <th data-col="dvol" data-sort="dollar_volume">$ Volume</th>
+                  <th data-col="avgvol" data-sort="avg_volume_20">Avg Vol 20</th>
+                  <th data-col="evidence">Evidence</th>
+                  <th data-col="data" title="Data-quality flags">Data</th>
+                  <th data-col="bar" data-sort="decision_ts" title="Decision bar in New York time, with calendar freshness">Bar (ET)</th>
+                </tr></thead>
+                <tbody id="rows"><tr><td colspan="17" class="empty-state"><div class="empty-visual">MR</div><strong>Scanner ready</strong><span>Run Opportunity Radar. Demo mode is fully offline.</span></td></tr></tbody>
+              </table>
+            </div>
+            <footer class="table-footer"><span id="tableRange">0 results</span><div><button id="prevPage" class="icon-button" disabled>‹</button><span id="pageLabel">Page 1</span><button id="nextPage" class="icon-button" disabled>›</button></div></footer>
+          </section>
+
+          <section class="panel analysis-panel">
+            <header class="panel-header chart-header">
+              <div><span class="eyebrow" id="chartEyebrow">Instrument</span><h2 id="chartTitle">Select a result</h2></div>
+              <div class="chart-toolbar"><span id="chartMeta" class="panel-meta">OHLCV</span><button id="watchToggle" class="icon-button" aria-pressed="false" title="Add to Default watchlist" aria-label="Add to watchlist" disabled>☆</button><button id="quickAlert" class="ghost-button" title="Alert when price crosses a level" disabled>Alert</button><button id="openWorkstation" class="ghost-button" disabled>Workstation</button></div>
+            </header>
+            <div class="analysis-tabs" role="tablist" aria-label="Analysis panel">
+              <button role="tab" aria-selected="true" data-tab="chart" class="active">Chart</button>
+              <button role="tab" aria-selected="false" data-tab="market">Market</button>
+              <button role="tab" aria-selected="false" data-tab="hotLists">Hot lists</button>
+              <button role="tab" aria-selected="false" data-tab="watch">Watch</button>
+              <button role="tab" aria-selected="false" data-tab="evidence">Evidence</button>
+              <button role="tab" aria-selected="false" data-tab="nearMiss">Near misses</button>
+              <button role="tab" aria-selected="false" data-tab="diagnostics">Diagnostics</button>
+            </div>
+            <div id="chartTab" class="tab-panel active" role="tabpanel">
+              <div class="chart-toolbar-row" role="toolbar" aria-label="Chart controls">
+                <div id="chartTimeframes" class="segmented small" role="group" aria-label="Chart timeframe (default follows the scan)"><button data-value="5m">5m</button><button data-value="15m">15m</button><button data-value="1h">1h</button><button data-value="1d">1D</button></div>
+                <select id="chartRange" aria-label="Visible bars"><option value="60">60 bars</option><option value="120">120 bars</option><option value="140">140 bars</option><option value="250">250 bars</option><option value="all">All bars</option><option value="">Custom zoom</option></select>
+                <select id="chartType" aria-label="Chart type"><option value="candles">Candles</option><option value="heikin">Heikin-Ashi</option><option value="ohlc">OHLC bars</option><option value="line">Line</option><option value="area">Area</option></select>
+                <button id="chartScale" class="chip-toggle" aria-pressed="false" title="Logarithmic price scale">Log</button>
+                <button id="chartIndicatorsButton" class="chip-toggle" aria-haspopup="dialog" aria-expanded="false">Indicators <span id="chartIndicatorCount" class="count-badge">0</span></button>
+                <span class="toolbar-spacer"></span>
+                <button id="chartLive" class="chip-toggle live-toggle" aria-pressed="false" title="Auto-refresh the chart including the forming bar"><i></i>Live</button>
+                <select id="chartLiveInterval" aria-label="Stream interval"><option value="0.5">0.5s</option><option value="1">1s</option><option value="2">2s</option><option value="5">5s</option><option value="10">10s</option><option value="30">30s</option></select>
+                <button id="chartExport" class="icon-button" title="Save chart as PNG" aria-label="Save chart as PNG">⤓</button>
+              </div>
+              <div id="chartIndicatorsPanel" class="indicator-panel hidden" role="dialog" aria-label="Chart indicators and markers"></div>
+              <div class="chart-wrap" id="chartHost" aria-label="Interactive price chart with price in US dollars and volume in shares"><div id="chartTooltip" class="chart-tooltip hidden" role="status"></div><div id="chartEmpty" class="chart-empty">Select a result to load its chart.</div></div>
+              <div class="chart-legend"><span id="chartFreshness" class="status-pill neutral">-</span><span id="chartUpdated" class="panel-meta">-</span><span class="toolbar-spacer"></span><span>Wheel zoom · drag pan · double-click reset · <kbd>←</kbd><kbd>→</kbd> <kbd>+</kbd><kbd>-</kbd></span></div>
+              <div id="chartFallback" class="sr-only" aria-live="polite"></div>
+            </div>
+            <div id="marketTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">Top-down context · delayed public data</span><button id="marketRefresh" class="ghost-button">Refresh</button></div><div id="marketContent" class="evidence-content market-content"><div class="empty-inline">Loading market context…</div></div></div>
+            <div id="hotListsTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">Ranked off the published feature snapshot · no extra provider calls</span><span class="hot-list-controls"><label class="mini-field">Min price<input id="hotListMinPrice" type="number" min="0" step="0.5" value="1"></label><label class="mini-field">Rows<select id="hotListLimit"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label><button id="hotListRefresh" class="ghost-button">Refresh</button></span></div><div id="hotListsContent" class="evidence-content"><div class="empty-inline">Run a full-market scan to publish a feature snapshot, then hot lists appear here.</div></div></div>
+            <div id="watchTab" class="tab-panel" role="tabpanel"><div id="watchContent" class="evidence-content"><div class="empty-inline">Loading watchlists…</div></div></div>
+            <div id="evidenceTab" class="tab-panel" role="tabpanel"><div id="evidenceContent" class="evidence-content"><div class="empty-inline">Select a radar row to inspect setup evidence.</div></div></div>
+            <div id="nearMissTab" class="tab-panel" role="tabpanel"><div id="nearMissContent" class="evidence-content"><div class="empty-inline">Run a scan to see the closest non-matching symbols and the rules they failed.</div></div></div>
+            <div id="diagnosticsTab" class="tab-panel" role="tabpanel"><pre id="diagnostics">Status and scan provenance appear here.</pre></div>
+          </section>
+        </section>
+
+        <footer class="statusbar">
+          <span id="statusScanId">Scan -</span><span id="statusProvider">Provider -</span><span id="statusUniverse">Universe -</span><span id="statusPolicy">Partial bars excluded</span><span class="status-spacer"></span><span>Keyboard: <kbd>R</kbd> run · <kbd>Ctrl K</kbd> commands · <kbd>Enter</kbd> workstation · <kbd>Esc</kbd> close</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="workstation" class="workstation-dialog" aria-labelledby="workstationTitle">
+    <div class="dialog-header"><div><span class="eyebrow">Symbol Workstation</span><h2 id="workstationTitle">Workstation</h2></div><button class="icon-button" data-close="workstation" aria-label="Close workstation">×</button></div>
+    <div id="workstationBody" class="workstation-body"></div>
+  </dialog>
+  <dialog id="listDialog" class="list-dialog" aria-labelledby="listDialogTitle"><div class="dialog-header"><h2 id="listDialogTitle">Saved scans</h2><button class="icon-button" data-close="listDialog">×</button></div><div id="listDialogBody" class="list-dialog-body"></div></dialog>
+  <dialog id="setupDialog" class="setup-dialog" aria-labelledby="setupDialogTitle"><div class="dialog-header"><div><span class="eyebrow">Versioned Definition</span><h2 id="setupDialogTitle">Setup</h2></div><button class="icon-button" data-close="setupDialog">×</button></div><div id="setupDialogBody" class="setup-dialog-body"></div></dialog>
+  <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandDialogTitle"><div class="command-search"><span>⌘</span><input id="commandSearch" placeholder="Type a command" autocomplete="off"><button class="icon-button" data-close="commandDialog">Esc</button></div><div id="commandList" class="command-list"></div></dialog>
+  <script src="/chart.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

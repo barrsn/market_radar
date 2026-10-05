@@ -1,0 +1,1604 @@
+{
+  "schema_version": "1.1.0",
+  "setups": [
+    {
+      "setup_id": "opportunity_radar",
+      "setup_version": "2.1.0",
+      "display_name": "Opportunity Radar",
+      "category": "Setup Packs",
+      "description": "Runs the professional setup catalog and returns the strongest matching setup per symbol.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 252,
+      "decision_window_bars": 21,
+      "directional": "mixed",
+      "features": [
+        "matched_setup_id",
+        "matched_setup_version",
+        "secondary_matches"
+      ],
+      "thresholds": {},
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "Quality is inherited from the strongest matching heuristic setup. Not a probability.",
+      "tags": [
+        "pack",
+        "all-setups",
+        "professional"
+      ],
+      "prefilter_hint": "activity",
+      "pack_members": [
+        "momentum_acceleration",
+        "breakout_20",
+        "near_52_week_high",
+        "minervini_trend_template",
+        "pullback_ema20",
+        "nr4",
+        "nr7",
+        "inside_bar",
+        "volatility_squeeze",
+        "volume_spike",
+        "gap_strength",
+        "trend_strength",
+        "vcp",
+        "three_weeks_tight",
+        "high_tight_flag",
+        "pocket_pivot",
+        "rsi2_pullback",
+        "macd_bull_cross",
+        "ema_cross_20_50",
+        "vsa_spring",
+        "vsa_upthrust",
+        "vsa_test",
+        "vsa_shakeout",
+        "vsa_climax",
+        "vsa_effort_vs_result",
+        "vsa_stopping_volume",
+        "vsa_no_supply",
+        "vsa_no_demand",
+        "opening_range_breakout",
+        "vwap_reclaim",
+        "stage_two_breakout",
+        "cup_with_handle",
+        "double_bottom",
+        "ichimoku_bull",
+        "aroon_cross",
+        "psar_flip",
+        "volume_dry_up"
+      ]
+    },
+    {
+      "setup_id": "momentum_acceleration",
+      "setup_version": "1.2.0",
+      "display_name": "Momentum Acceleration",
+      "category": "Momentum",
+      "description": "Five-bar momentum acceleration confirmed by relative volume.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 120,
+      "decision_window_bars": 10,
+      "directional": "directional",
+      "features": [
+        "return_5",
+        "return_10",
+        "relative_volume",
+        "acceleration",
+        "atr_14"
+      ],
+      "thresholds": {
+        "return_5_min": 0.01,
+        "relative_volume_min": 1.5,
+        "acceleration_min": 0.003
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "50 = every threshold just met, 100 = each component at 3x its threshold. Heuristic, not a probability.",
+      "tags": [
+        "momentum",
+        "rvol",
+        "intraday"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "breakout_20",
+      "setup_version": "1.1.0",
+      "display_name": "20-Bar Breakout",
+      "category": "Breakout",
+      "description": "Close above the prior 20-bar high with volume confirmation.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 21,
+      "directional": "directional",
+      "features": [
+        "prior_high_20",
+        "breakout_pct",
+        "relative_volume"
+      ],
+      "thresholds": {
+        "breakout_buffer": 0.0,
+        "relative_volume_min": 1.2
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic breakout distance and volume score.",
+      "tags": [
+        "breakout",
+        "high",
+        "volume"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "near_52_week_high",
+      "setup_version": "1.0.0",
+      "display_name": "Near 52-Week High",
+      "category": "Leadership",
+      "description": "Price near its 52-week high and in the upper annual range.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 252,
+      "decision_window_bars": 20,
+      "directional": "directional",
+      "features": [
+        "high_52w",
+        "low_52w",
+        "distance_from_high",
+        "range_position"
+      ],
+      "thresholds": {
+        "max_distance": 0.08,
+        "min_range_position": 0.75
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic annual-range leadership score.",
+      "tags": [
+        "leadership",
+        "52-week",
+        "daily"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "minervini_trend_template",
+      "setup_version": "1.0.0",
+      "display_name": "Trend Template",
+      "category": "Leadership",
+      "description": "Minervini-style moving-average and 52-week range template.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 252,
+      "decision_window_bars": 20,
+      "directional": "directional",
+      "features": [
+        "sma50",
+        "sma150",
+        "sma200",
+        "high_52w",
+        "low_52w"
+      ],
+      "thresholds": {
+        "min_above_low": 0.3,
+        "max_below_high": 0.25
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion score. No performance claim.",
+      "tags": [
+        "minervini",
+        "trend",
+        "daily"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "pullback_ema20",
+      "setup_version": "1.1.0",
+      "display_name": "EMA20 Pullback",
+      "category": "Pullback",
+      "description": "Trend pullback near EMA20 with controlled volume and constructive close.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 2,
+      "directional": "directional",
+      "features": [
+        "ema20",
+        "ema50",
+        "distance_atr",
+        "relative_volume",
+        "constructive_close"
+      ],
+      "thresholds": {
+        "max_distance_atr": 0.7,
+        "max_relative_volume": 1.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic trend, proximity, volume and close-quality score.",
+      "tags": [
+        "pullback",
+        "ema",
+        "trend"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "nr4",
+      "setup_version": "1.1.0",
+      "display_name": "NR4 Contraction",
+      "category": "Contraction",
+      "description": "Narrowest completed-bar range in four bars with ATR contraction.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 4,
+      "directional": "neutral",
+      "features": [
+        "range",
+        "atr_14",
+        "atr_contraction",
+        "relative_volume"
+      ],
+      "thresholds": {
+        "atr_contraction_min": 0.15
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic contraction score. Not a breakout forecast.",
+      "tags": [
+        "nr4",
+        "contraction",
+        "volatility"
+      ],
+      "prefilter_hint": "contraction",
+      "pack_members": []
+    },
+    {
+      "setup_id": "nr7",
+      "setup_version": "1.0.0",
+      "display_name": "NR7 Contraction",
+      "category": "Contraction",
+      "description": "Narrowest completed-bar range in seven bars with ATR contraction.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 35,
+      "decision_window_bars": 7,
+      "directional": "neutral",
+      "features": [
+        "range",
+        "atr_14",
+        "atr_contraction"
+      ],
+      "thresholds": {
+        "atr_contraction_min": 0.18
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic contraction score. Not a breakout forecast.",
+      "tags": [
+        "nr7",
+        "contraction",
+        "volatility"
+      ],
+      "prefilter_hint": "contraction",
+      "pack_members": []
+    },
+    {
+      "setup_id": "inside_bar",
+      "setup_version": "1.0.0",
+      "display_name": "Inside Bar",
+      "category": "Contraction",
+      "description": "Completed inside bar with meaningful range contraction.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 2,
+      "directional": "neutral",
+      "features": [
+        "mother_high",
+        "mother_low",
+        "range_ratio"
+      ],
+      "thresholds": {
+        "max_range_ratio": 0.75
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic inside-range contraction score.",
+      "tags": [
+        "inside-bar",
+        "contraction"
+      ],
+      "prefilter_hint": "contraction",
+      "pack_members": []
+    },
+    {
+      "setup_id": "volatility_squeeze",
+      "setup_version": "1.0.0",
+      "display_name": "Volatility Squeeze",
+      "category": "Contraction",
+      "description": "Low Bollinger width and ATR percentage on completed bars.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 20,
+      "directional": "neutral",
+      "features": [
+        "bollinger_width",
+        "width_percentile",
+        "atr_pct"
+      ],
+      "thresholds": {
+        "max_width_percentile": 0.2,
+        "max_atr_pct": 0.035
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic volatility compression score.",
+      "tags": [
+        "squeeze",
+        "bollinger",
+        "atr"
+      ],
+      "prefilter_hint": "contraction",
+      "pack_members": []
+    },
+    {
+      "setup_id": "volume_spike",
+      "setup_version": "1.2.0",
+      "display_name": "Relative Volume Spike",
+      "category": "Volume",
+      "description": "Completed-bar volume anomaly relative to the prior 20 bars.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 21,
+      "directional": "directional",
+      "features": [
+        "relative_volume",
+        "return_1",
+        "atr_14"
+      ],
+      "thresholds": {
+        "relative_volume_min": 2.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic volume anomaly and absolute return score.",
+      "tags": [
+        "volume",
+        "rvol",
+        "activity"
+      ],
+      "prefilter_hint": "activity",
+      "pack_members": []
+    },
+    {
+      "setup_id": "gap_strength",
+      "setup_version": "1.1.0",
+      "display_name": "Gap Strength",
+      "category": "Momentum",
+      "description": "Gap with relative-volume confirmation and close-location hold.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 35,
+      "decision_window_bars": 2,
+      "directional": "directional",
+      "features": [
+        "gap_pct",
+        "relative_volume",
+        "close_location",
+        "gap_held"
+      ],
+      "thresholds": {
+        "min_gap": 0.02,
+        "relative_volume_min": 1.4,
+        "min_close_location": 0.6
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic gap, volume and close-location score.",
+      "tags": [
+        "gap",
+        "momentum",
+        "volume"
+      ],
+      "prefilter_hint": "activity",
+      "pack_members": []
+    },
+    {
+      "setup_id": "trend_strength",
+      "setup_version": "1.1.0",
+      "display_name": "Trend Strength",
+      "category": "Leadership",
+      "description": "Positive EMA structure, normalized slope and 20-bar return.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 20,
+      "directional": "directional",
+      "features": [
+        "ema20",
+        "ema50",
+        "slope_20",
+        "return_20"
+      ],
+      "thresholds": {
+        "min_slope": 0.001,
+        "min_return_20": 0.06
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic trend structure, slope and return score.",
+      "tags": [
+        "trend",
+        "slope",
+        "momentum"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vcp",
+      "setup_version": "1.0.0",
+      "display_name": "Volatility Contraction (VCP)",
+      "category": "Base Patterns",
+      "description": "Successively shallower pullbacks in an uptrend, volume drying up, price near the pivot.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 252,
+      "decision_window_bars": 120,
+      "directional": "directional",
+      "features": [
+        "contraction_depths",
+        "pivot_price",
+        "pivot_distance",
+        "volume_ratio_10_50"
+      ],
+      "thresholds": {
+        "lookback_bars": 120,
+        "pivot_window": 5,
+        "min_depth": 0.02,
+        "min_contractions": 2,
+        "max_first_depth": 0.35,
+        "max_last_depth": 0.1,
+        "max_volume_ratio": 0.9,
+        "max_pivot_distance": 0.06,
+        "max_extension": 0.03
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion plus last-contraction tightness. Not a breakout forecast.",
+      "tags": [
+        "vcp",
+        "minervini",
+        "base",
+        "daily"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "three_weeks_tight",
+      "setup_version": "1.0.0",
+      "display_name": "Weeks Tight",
+      "category": "Base Patterns",
+      "description": "Three or more weekly closes within a tight band after an advance.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 120,
+      "decision_window_bars": 60,
+      "directional": "directional",
+      "features": [
+        "weeks_tight",
+        "tight_band_pct",
+        "prior_advance"
+      ],
+      "thresholds": {
+        "max_weekly_change": 0.015,
+        "min_weeks": 3,
+        "advance_bars": 60,
+        "min_prior_advance": 0.1
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion, weeks count and band tightness score.",
+      "tags": [
+        "3wt",
+        "oneil",
+        "base",
+        "daily"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "high_tight_flag",
+      "setup_version": "1.0.0",
+      "display_name": "High Tight Flag",
+      "category": "Base Patterns",
+      "description": "Sharp advance over the pole window followed by a shallow, quiet flag.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 65,
+      "directional": "directional",
+      "features": [
+        "pole_return",
+        "flag_bars",
+        "flag_depth",
+        "flag_volume_ratio"
+      ],
+      "thresholds": {
+        "pole_bars": 40,
+        "min_pole_return": 0.9,
+        "min_flag_bars": 3,
+        "max_flag_bars": 25,
+        "max_flag_depth": 0.25,
+        "max_flag_volume_ratio": 1.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion, pole strength and flag depth score.",
+      "tags": [
+        "htf",
+        "oneil",
+        "flag",
+        "daily"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "pocket_pivot",
+      "setup_version": "1.0.0",
+      "display_name": "Pocket Pivot",
+      "category": "Volume",
+      "description": "Up bar with volume above every down-bar volume of the prior ten bars, above SMA50 and near EMA10.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 60,
+      "decision_window_bars": 11,
+      "directional": "directional",
+      "features": [
+        "max_down_volume",
+        "volume_vs_down_max",
+        "ema10",
+        "close_location"
+      ],
+      "thresholds": {
+        "down_volume_bars": 10,
+        "max_ema10_distance": 0.03,
+        "min_close_location": 0.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion and volume-dominance score.",
+      "tags": [
+        "pocket-pivot",
+        "volume",
+        "accumulation"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "rsi2_pullback",
+      "setup_version": "1.0.0",
+      "display_name": "RSI(2) Pullback",
+      "category": "Pullback",
+      "description": "RSI(2) oversold while price is above SMA200.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 210,
+      "decision_window_bars": 3,
+      "directional": "directional",
+      "features": [
+        "rsi_2",
+        "sma200"
+      ],
+      "thresholds": {
+        "max_rsi2": 10.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion and oversold-depth score.",
+      "tags": [
+        "rsi",
+        "connors",
+        "mean-reversion",
+        "daily"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "macd_bull_cross",
+      "setup_version": "1.0.0",
+      "display_name": "MACD Bull Cross",
+      "category": "Momentum",
+      "description": "MACD(12,26,9) histogram turned positive within three bars, price above EMA50.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 4,
+      "directional": "directional",
+      "features": [
+        "macd_hist",
+        "bars_since_cross",
+        "ema50"
+      ],
+      "thresholds": {
+        "max_bars_since_cross": 3
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion and cross-recency score.",
+      "tags": [
+        "macd",
+        "momentum",
+        "cross"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "ema_cross_20_50",
+      "setup_version": "1.0.0",
+      "display_name": "EMA 20/50 Cross",
+      "category": "Trend",
+      "description": "EMA20 crossed above EMA50 within five bars with price above EMA20.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 6,
+      "directional": "directional",
+      "features": [
+        "ema20",
+        "ema50",
+        "bars_since_cross"
+      ],
+      "thresholds": {
+        "max_bars_since_cross": 5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule-completion and cross-recency score.",
+      "tags": [
+        "ema",
+        "cross",
+        "trend"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "technical_rating",
+      "setup_version": "1.0.0",
+      "display_name": "Technical Rating",
+      "category": "Composite",
+      "description": "Weighted technical composite; matches strongly bullish or bearish readings.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 210,
+      "decision_window_bars": 20,
+      "directional": "mixed",
+      "features": [
+        "technical_score",
+        "technical_label",
+        "components"
+      ],
+      "thresholds": {
+        "min_long_score": 65.0,
+        "max_short_score": 35.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "Quality is distance of the composite from neutral (|score-50|*2). Not confidence or probability.",
+      "tags": [
+        "composite",
+        "rsi",
+        "macd",
+        "cci"
+      ],
+      "prefilter_hint": "activity",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_spring",
+      "setup_version": "2.0.0",
+      "display_name": "Wyckoff Spring",
+      "category": "VSA / Wyckoff",
+      "description": "Undercut of a tested trading-range support that closes back inside the range within two bars.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 72,
+      "decision_window_bars": 3,
+      "directional": "directional",
+      "features": [
+        "range_support",
+        "range_width_atr",
+        "touches",
+        "penetration_atr",
+        "volume_character",
+        "event_status"
+      ],
+      "thresholds": {
+        "range_bars": 30,
+        "trend_bars": 20,
+        "max_bars_since_event": 2,
+        "min_range_atr": 2.0,
+        "max_range_atr": 14.0,
+        "min_touches": 2,
+        "max_penetration_atr": 1.25,
+        "min_close_location": 0.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume character and confirmation. Not a trade instruction.",
+      "tags": [
+        "vsa",
+        "wyckoff",
+        "spring",
+        "support"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_upthrust",
+      "setup_version": "2.0.0",
+      "display_name": "Wyckoff Upthrust",
+      "category": "VSA / Wyckoff",
+      "description": "Overshoot of a tested trading-range resistance that closes back inside the range within two bars.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 72,
+      "decision_window_bars": 3,
+      "directional": "directional",
+      "features": [
+        "range_resistance",
+        "range_width_atr",
+        "touches",
+        "penetration_atr",
+        "volume_character",
+        "event_status"
+      ],
+      "thresholds": {
+        "range_bars": 30,
+        "trend_bars": 20,
+        "max_bars_since_event": 2,
+        "min_range_atr": 2.0,
+        "max_range_atr": 14.0,
+        "min_touches": 2,
+        "max_penetration_atr": 1.25,
+        "min_close_location": 0.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume character and confirmation. Not a trade instruction.",
+      "tags": [
+        "vsa",
+        "wyckoff",
+        "upthrust",
+        "resistance"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_test",
+      "setup_version": "1.0.0",
+      "display_name": "Wyckoff Test",
+      "category": "VSA / Wyckoff",
+      "description": "Quiet retest that holds above a spring low from the last 3-15 bars.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 90,
+      "decision_window_bars": 16,
+      "directional": "directional",
+      "features": [
+        "spring_ts",
+        "spring_low",
+        "test_relative_volume",
+        "spread_rel"
+      ],
+      "thresholds": {
+        "range_bars": 30,
+        "trend_bars": 20,
+        "min_bars_since_event": 2,
+        "max_bars_since_event": 15,
+        "max_test_distance_atr": 1.0,
+        "max_relative_volume": 0.9,
+        "max_spread_rel": 1.0,
+        "min_close_location": 0.4
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume quietness. Not a trade instruction.",
+      "tags": [
+        "vsa",
+        "wyckoff",
+        "test",
+        "secondary-test"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_shakeout",
+      "setup_version": "1.0.0",
+      "display_name": "Shakeout",
+      "category": "VSA / Wyckoff",
+      "description": "Wide, high-volume flush below the 10-bar low in an uptrend that recovers into the upper half of the bar.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 70,
+      "decision_window_bars": 11,
+      "directional": "directional",
+      "features": [
+        "recent_low",
+        "spread_atr",
+        "close_location"
+      ],
+      "thresholds": {
+        "low_bars": 10,
+        "min_spread_atr": 1.5,
+        "min_relative_volume": 1.5,
+        "min_close_location": 0.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume. Not a trade instruction.",
+      "tags": [
+        "vsa",
+        "wyckoff",
+        "shakeout"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_climax",
+      "setup_version": "1.0.0",
+      "display_name": "Climactic Action",
+      "category": "VSA / Wyckoff",
+      "description": "Selling climax after a 20-bar decline or buying climax after an advance: ultra volume, wide spread, new extreme, close off the extreme.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 60,
+      "decision_window_bars": 21,
+      "directional": "mixed",
+      "features": [
+        "climax_type",
+        "move_return",
+        "spread_atr",
+        "close_location"
+      ],
+      "thresholds": {
+        "move_bars": 20,
+        "min_move": 0.1,
+        "min_relative_volume": 2.5,
+        "min_volume_vs_50_max": 0.9,
+        "min_spread_atr": 1.8,
+        "min_close_off": 0.35
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume. Describes exhaustion context, not a reversal forecast.",
+      "tags": [
+        "vsa",
+        "climax",
+        "exhaustion"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_effort_vs_result",
+      "setup_version": "1.0.0",
+      "display_name": "Effort vs Result",
+      "category": "VSA / Wyckoff",
+      "description": "High relative volume with a narrow spread and small change after a directional move (absorption).",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 40,
+      "decision_window_bars": 11,
+      "directional": "mixed",
+      "features": [
+        "absorption_type",
+        "context_return",
+        "spread_rel",
+        "change_atr"
+      ],
+      "thresholds": {
+        "context_bars": 10,
+        "min_relative_volume": 2.0,
+        "max_spread_rel": 0.7,
+        "max_change_atr": 0.5,
+        "min_context_move": 0.03
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus volume. Not a trade instruction.",
+      "tags": [
+        "vsa",
+        "absorption",
+        "effort-result"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_stopping_volume",
+      "setup_version": "2.0.0",
+      "display_name": "Stopping Volume",
+      "category": "VSA / Wyckoff",
+      "description": "High-volume wide down bar or new low after a decline that closes away from its low.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 40,
+      "decision_window_bars": 11,
+      "directional": "directional",
+      "features": [
+        "return_10",
+        "spread_atr",
+        "close_location"
+      ],
+      "thresholds": {
+        "max_return_10": -0.04,
+        "min_relative_volume": 1.8,
+        "min_spread_atr": 1.2,
+        "min_close_location": 0.45
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus decline depth and volume.",
+      "tags": [
+        "vsa",
+        "stopping-volume",
+        "reversal"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_no_supply",
+      "setup_version": "2.0.0",
+      "display_name": "No Supply",
+      "category": "VSA / Wyckoff",
+      "description": "Narrow down bar on volume below the prior two bars and the 20-bar average, during a pullback in an uptrend.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 60,
+      "decision_window_bars": 5,
+      "directional": "directional",
+      "features": [
+        "volume_ratio",
+        "spread_rel",
+        "return_5"
+      ],
+      "thresholds": {
+        "max_volume_ratio": 0.8,
+        "max_spread_rel": 0.8
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus quietness.",
+      "tags": [
+        "vsa",
+        "no-supply",
+        "low-volume"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vsa_no_demand",
+      "setup_version": "2.0.0",
+      "display_name": "No Demand",
+      "category": "VSA / Wyckoff",
+      "description": "Narrow up bar on volume below the prior two bars and the 20-bar average, during a rally in a downtrend.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 60,
+      "decision_window_bars": 5,
+      "directional": "directional",
+      "features": [
+        "volume_ratio",
+        "spread_rel",
+        "return_5"
+      ],
+      "thresholds": {
+        "max_volume_ratio": 0.8,
+        "max_spread_rel": 0.8
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus quietness.",
+      "tags": [
+        "vsa",
+        "no-demand",
+        "low-volume"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "opening_range_breakout",
+      "setup_version": "1.0.0",
+      "display_name": "Opening Range Breakout",
+      "category": "Intraday",
+      "description": "First completed close above or below the 30-minute opening range of the regular session, with volume.",
+      "supported_timeframes": [
+        "5m",
+        "15m"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 2,
+      "directional": "mixed",
+      "features": [
+        "or_high",
+        "or_low",
+        "or_width_pct",
+        "bars_since_open"
+      ],
+      "thresholds": {
+        "range_minutes": 30,
+        "min_relative_volume": 1.2,
+        "max_range_pct": 0.04
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus relative volume. Session-level heuristic, not a trade instruction.",
+      "tags": [
+        "orb",
+        "opening",
+        "intraday"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "vwap_reclaim",
+      "setup_version": "1.0.0",
+      "display_name": "VWAP Reclaim / Reject",
+      "category": "Intraday",
+      "description": "Close back through session VWAP after at least three bars on the other side, with volume.",
+      "supported_timeframes": [
+        "5m",
+        "15m"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 4,
+      "directional": "mixed",
+      "features": [
+        "session_vwap",
+        "distance_from_vwap_pct"
+      ],
+      "thresholds": {
+        "min_bars_other_side": 3,
+        "min_relative_volume": 1.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 rule completion plus relative volume.",
+      "tags": [
+        "vwap",
+        "intraday",
+        "reclaim"
+      ],
+      "prefilter_hint": "momentum",
+      "pack_members": []
+    },
+    {
+      "setup_id": "stage_two_breakout",
+      "setup_version": "1.0.0",
+      "display_name": "Stage 2 Breakout",
+      "category": "Structure",
+      "description": "Weinstein stage 1->2: close above the 20-bar base, above a 150-day average that is no longer falling, on 1.5x volume.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 230,
+      "decision_window_bars": 25,
+      "directional": "directional",
+      "features": [
+        "stage",
+        "prior_stage",
+        "base_high",
+        "breakout_rvol"
+      ],
+      "thresholds": {
+        "base_bars": 20,
+        "lookback_bars": 20,
+        "min_relative_volume": 1.5
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "weinstein",
+        "stage",
+        "breakout"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "cup_with_handle",
+      "setup_version": "1.0.0",
+      "display_name": "Cup with Handle",
+      "category": "Base Patterns",
+      "description": "Prior 25% advance, 12-65% rounded cup over 30-250 bars, 5-30 bar handle no deeper than 15% in the upper half, lighter handle volume.",
+      "supported_timeframes": [
+        "1d"
+      ],
+      "required_history_bars": 260,
+      "decision_window_bars": 250,
+      "directional": "directional",
+      "features": [
+        "cup_depth",
+        "cup_bars",
+        "handle_bars",
+        "handle_depth",
+        "pivot_distance"
+      ],
+      "thresholds": {
+        "max_cup_bars": 250,
+        "min_cup_bars": 30,
+        "min_depth": 0.12,
+        "max_depth": 0.65,
+        "max_rim_gap": 0.05,
+        "min_handle_bars": 5,
+        "max_handle_bars": 30,
+        "max_handle_depth": 0.15,
+        "min_prior_advance": 0.25
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "oneil",
+        "cup",
+        "base",
+        "daily"
+      ],
+      "prefilter_hint": "leadership",
+      "pack_members": []
+    },
+    {
+      "setup_id": "double_bottom",
+      "setup_version": "1.0.0",
+      "display_name": "Double Bottom",
+      "category": "Reversal",
+      "description": "Two lows within 3% at least 10 bars apart with a 10% rally between, confirmed by a close above the middle high.",
+      "supported_timeframes": [
+        "1d",
+        "1h"
+      ],
+      "required_history_bars": 90,
+      "decision_window_bars": 60,
+      "directional": "directional",
+      "features": [
+        "first_low",
+        "second_low",
+        "middle_high"
+      ],
+      "thresholds": {
+        "lookback_bars": 60,
+        "min_separation": 10,
+        "max_low_difference": 0.03,
+        "min_middle_rally": 0.1,
+        "max_undercut": 0.03
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "double-bottom",
+        "reversal"
+      ],
+      "prefilter_hint": "reversal",
+      "pack_members": []
+    },
+    {
+      "setup_id": "ichimoku_bull",
+      "setup_version": "1.0.0",
+      "display_name": "Ichimoku Bullish",
+      "category": "Trend",
+      "description": "Price above the cloud and tenkan above kijun, with a fresh cross or cloud break on this bar.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 80,
+      "decision_window_bars": 26,
+      "directional": "directional",
+      "features": [
+        "tenkan",
+        "kijun",
+        "cloud_top"
+      ],
+      "thresholds": {},
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "ichimoku",
+        "trend"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "aroon_cross",
+      "setup_version": "1.0.0",
+      "display_name": "Aroon Cross",
+      "category": "Trend",
+      "description": "Aroon(14) up crosses above Aroon down, up >= 70 and down <= 30.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 30,
+      "decision_window_bars": 15,
+      "directional": "directional",
+      "features": [
+        "aroon_up",
+        "aroon_down"
+      ],
+      "thresholds": {
+        "period": 14,
+        "min_up": 70.0,
+        "max_down": 30.0
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "aroon",
+        "trend"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "psar_flip",
+      "setup_version": "1.0.0",
+      "display_name": "Parabolic SAR Flip",
+      "category": "Trend",
+      "description": "Wilder parabolic SAR (0.02/0.2) flips direction on this bar, with price at least 0.3 ATR from the new SAR.",
+      "supported_timeframes": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ],
+      "required_history_bars": 60,
+      "decision_window_bars": 2,
+      "directional": "mixed",
+      "features": [
+        "sar",
+        "trend"
+      ],
+      "thresholds": {
+        "acceleration": 0.02,
+        "max_acceleration": 0.2,
+        "min_distance_atr": 0.3
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "psar",
+        "reversal",
+        "trend"
+      ],
+      "prefilter_hint": "trend",
+      "pack_members": []
+    },
+    {
+      "setup_id": "volume_dry_up",
+      "setup_version": "1.0.0",
+      "display_name": "Volume Dry-Up",
+      "category": "Contraction",
+      "description": "Lowest volume of the last 30 bars inside a 5-bar range under 4%, above SMA50.",
+      "supported_timeframes": [
+        "1d",
+        "1h"
+      ],
+      "required_history_bars": 61,
+      "decision_window_bars": 30,
+      "directional": "directional",
+      "features": [
+        "volume_vs_lookback_min",
+        "range_5_pct"
+      ],
+      "thresholds": {
+        "lookback_bars": 30,
+        "max_range_pct": 0.04
+      },
+      "exclusion_rules": [
+        "partial_bar",
+        "stale_data",
+        "low_liquidity",
+        "insufficient_history"
+      ],
+      "quality_score_definition": "0-100 heuristic rule completion. Not a probability.",
+      "tags": [
+        "volume",
+        "quiet",
+        "contraction"
+      ],
+      "prefilter_hint": "contraction",
+      "pack_members": []
+    }
+  ]
+}

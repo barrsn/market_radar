@@ -1,0 +1,44 @@
+{
+  "app": {
+    "name": "Market Radar Professional",
+    "host": "127.0.0.1",
+    "port": 8765,
+    "research_only": true,
+    "order_execution": false,
+    "default_setup": "opportunity_radar",
+    "default_universe": "us_all"
+  },
+  "provider": {
+    "cache_ttl_seconds": 300,
+    "timeout_seconds": 4,
+    "retries": 1,
+    "rate_limit_per_minute": 180,
+    "batch_rate_limit_per_minute": 360,
+    "batch_workers": 8,
+    "batch_size": 800
+  },
+  "universe": {
+    "timeout_seconds": 6,
+    "cache_ttl_seconds": 86400
+  },
+  "scanner": {
+    "max_workers": 12,
+    "max_direct_symbols": 500,
+    "max_local_symbols": 10000,
+    "scan_deadline_seconds": 60,
+    "symbol_timeout_seconds": 12,
+    "max_in_memory_scans": 25,
+    "allowed_quote_types": [
+      "EQUITY",
+      "ETF"
+    ],
+    "local_scan_deadline_seconds": 300,
+    "stale_bars_tolerance": {
+      "5m": 3,
+      "15m": 2,
+      "1h": 1,
+      "1d": 1
+    },
+    "max_stored_scans": 2000
+  }
+}

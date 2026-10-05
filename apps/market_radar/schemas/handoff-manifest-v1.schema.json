@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "handoff-manifest-v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "scan_id",
+    "application",
+    "application_version",
+    "scan_schema_version",
+    "setup_id",
+    "setup_version",
+    "provider",
+    "as_of",
+    "partial_bar_policy",
+    "universe_id",
+    "scan_scope",
+    "catalog_count",
+    "prefiltered_count",
+    "selected_count",
+    "scanned_count",
+    "matched_count",
+    "coverage_ratio",
+    "market_coverage_ratio",
+    "point_in_time_universe",
+    "files",
+    "exclusions",
+    "exclusion_details",
+    "failures",
+    "provenance",
+    "declarations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.1.0"
+    },
+    "application": {
+      "const": "market_radar"
+    },
+    "as_of": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "partial_bar_policy": {
+      "const": "excluded"
+    },
+    "point_in_time_universe": {
+      "type": "boolean"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256",
+          "bytes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "object"
+    },
+    "exclusion_details": {
+      "type": "array"
+    },
+    "failures": {
+      "type": "array"
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "declarations": {
+      "type": "object",
+      "required": [
+        "contains_outcomes",
+        "contains_future_data",
+        "triggers_backtest",
+        "triggers_trading"
+      ],
+      "properties": {
+        "contains_outcomes": {
+          "const": false
+        },
+        "contains_future_data": {
+          "const": false
+        },
+        "triggers_backtest": {
+          "const": false
+        },
+        "triggers_trading": {
+          "const": false
+        }
+      }
+    },
+    "universe_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scan_scope": {
+      "enum": [
+        "direct_detail",
+        "full_market_two_stage",
+        "fallback_direct"
+      ]
+    },
+    "catalog_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "prefiltered_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "selected_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scanned_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "matched_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "coverage_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "market_coverage_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

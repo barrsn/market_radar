@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.1.0",
+  "universes": [
+    {
+      "universe_id": "demo",
+      "display_name": "Demo Market",
+      "description": "Deterministic offline symbols bundled with the application.",
+      "point_in_time": false,
+      "source": "inline",
+      "symbols": ["AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META", "AMZN", "GOOGL", "NFLX", "PLTR", "JPM", "XOM", "LLY", "COST", "SMCI", "COIN", "MSTR", "UBER", "AVGO", "QCOM", "MU", "PANW", "SHOP", "CRM"]
+    },
+    {
+      "universe_id": "us_all",
+      "display_name": "US Listed Market",
+      "description": "All active Nasdaq and other exchange-listed US securities from the Nasdaq Trader symbol directory when online; bundled large-cap fallback when offline.",
+      "point_in_time": false,
+      "source": "nasdaq_trader_us",
+      "fallback_file": "fixtures/us-market-fallback.json",
+      "cache_ttl_seconds": 86400
+    },
+    {
+      "universe_id": "us_large_cap",
+      "display_name": "US Large Cap",
+      "description": "Bundled S&P 500 and Nasdaq-100 reference universe for reliable offline operation.",
+      "point_in_time": false,
+      "source": "file",
+      "file": "fixtures/us-market-fallback.json"
+    },
+    {
+      "universe_id": "us_liquid",
+      "display_name": "US Liquid Core",
+      "description": "Curated liquid operating universe for fast detailed scans.",
+      "point_in_time": false,
+      "source": "inline",
+      "symbols": ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "GOOG", "TSLA", "AVGO", "AMD", "NFLX", "CRM", "ORCL", "ADBE", "QCOM", "INTC", "MU", "PANW", "PLTR", "UBER", "SHOP", "JPM", "BAC", "GS", "MS", "XOM", "CVX", "COP", "LLY", "UNH", "ABBV", "COST", "WMT", "HD", "LOW", "CAT", "GE", "BA", "DE", "NOW", "SNOW", "CRWD", "DDOG", "NET", "COIN", "MSTR", "SMCI", "ARM", "MRVL", "AMAT", "LRCX", "KLAC", "TSM", "NVO", "TMO", "ISRG", "VRTX", "REGN", "DIS", "CMCSA", "NKE", "SBUX", "ABNB", "BKNG", "SPY", "QQQ", "IWM", "DIA"]
+    },
+    {
+      "universe_id": "us_sector_etfs",
+      "display_name": "US Sector ETFs",
+      "description": "The eleven SPDR sector ETFs plus the broad market, for top-down rotation work. Small enough that every member gets a full detailed evaluation.",
+      "point_in_time": false,
+      "source": "inline",
+      "symbols": ["SPY", "XLK", "XLF", "XLV", "XLY", "XLP", "XLE", "XLI", "XLB", "XLU", "XLRE", "XLC"]
+    },
+    {
+      "universe_id": "us_index_etfs",
+      "display_name": "Index & Style ETFs",
+      "description": "Broad index, size and style ETFs for regime and breadth context, including bonds and volatility proxies.",
+      "point_in_time": false,
+      "source": "inline",
+      "symbols": ["SPY", "QQQ", "IWM", "DIA", "MDY", "RSP", "VTI", "EFA", "EEM", "TLT", "IEF", "HYG", "LQD", "GLD", "SLV", "USO", "UUP", "VXX"]
+    },
+    {
+      "universe_id": "us_mega_cap",
+      "display_name": "US Mega Cap",
+      "description": "The largest US names by market capitalisation. A deliberately narrow, highly liquid list for testing a setup before running it market-wide.",
+      "point_in_time": false,
+      "source": "inline",
+      "symbols": ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "LLY", "JPM", "V", "MA", "XOM", "UNH", "COST", "WMT", "PG", "JNJ", "HD", "ORCL", "NFLX", "ABBV", "BAC", "CVX"]
+    }
+  ]
+}

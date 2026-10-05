@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bars-v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "scan_id",
+    "symbol",
+    "timeframe",
+    "as_of",
+    "partial_bar_policy",
+    "bars"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "partial_bar_policy": {
+      "const": "excluded"
+    },
+    "bars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "is_partial_bar"
+        ]
+      }
+    }
+  }
+}

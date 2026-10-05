@@ -1,0 +1,133 @@
+{
+  "schema_version": "2.0.0",
+  "_comment": "Named radar-grid layouts. `columns` is the canonical vocabulary and must stay in sync with COLUMNS in frontend/app.js -- tests/test_column_presets.py enforces that both directions match, so a column renamed in one place fails the suite rather than silently producing an empty layout. Every preset lists the columns it SHOWS; anything omitted is hidden.",
+  "columns": [
+    {
+      "id": "tf",
+      "label": "Timeframe"
+    },
+    {
+      "id": "rs",
+      "label": "RS"
+    },
+    {
+      "id": "rsd",
+      "label": "RS Δ5"
+    },
+    {
+      "id": "spark",
+      "label": "30-bar trend"
+    },
+    {
+      "id": "price",
+      "label": "Price"
+    },
+    {
+      "id": "last",
+      "label": "Last"
+    },
+    {
+      "id": "change",
+      "label": "Change"
+    },
+    {
+      "id": "rvol",
+      "label": "RVOL"
+    },
+    {
+      "id": "dvol",
+      "label": "$ Volume"
+    },
+    {
+      "id": "avgvol",
+      "label": "Avg Vol 20"
+    },
+    {
+      "id": "evidence",
+      "label": "Evidence"
+    },
+    {
+      "id": "data",
+      "label": "Data"
+    },
+    {
+      "id": "bar",
+      "label": "Bar (ET)"
+    }
+  ],
+  "presets": [
+    {
+      "id": "full",
+      "display_name": "Full",
+      "description": "Every column. The default, and what a research review should use.",
+      "columns": [
+        "tf",
+        "rs",
+        "rsd",
+        "spark",
+        "price",
+        "last",
+        "change",
+        "rvol",
+        "dvol",
+        "avgvol",
+        "evidence",
+        "data",
+        "bar"
+      ]
+    },
+    {
+      "id": "momentum",
+      "display_name": "Momentum",
+      "description": "Relative strength and participation: what is moving and whether volume confirms it.",
+      "columns": [
+        "tf",
+        "rs",
+        "rsd",
+        "spark",
+        "last",
+        "change",
+        "rvol",
+        "dvol"
+      ]
+    },
+    {
+      "id": "liquidity",
+      "display_name": "Liquidity",
+      "description": "Tradability first -- size of the move against how much actually trades.",
+      "columns": [
+        "tf",
+        "last",
+        "change",
+        "rvol",
+        "dvol",
+        "avgvol",
+        "bar"
+      ]
+    },
+    {
+      "id": "evidence",
+      "display_name": "Evidence",
+      "description": "Why a row matched and how trustworthy its data is, for auditing a scan.",
+      "columns": [
+        "tf",
+        "last",
+        "change",
+        "evidence",
+        "data",
+        "bar"
+      ]
+    },
+    {
+      "id": "compact",
+      "display_name": "Compact",
+      "description": "Minimum viable row for a narrow window or a second monitor.",
+      "columns": [
+        "tf",
+        "last",
+        "change",
+        "rvol"
+      ]
+    }
+  ]
+}

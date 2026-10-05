@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scan-result-v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "scan_id",
+    "status",
+    "created_at",
+    "as_of",
+    "provider",
+    "timeframe",
+    "setup_id",
+    "setup_version",
+    "universe_id",
+    "point_in_time_universe",
+    "partial_bar_policy",
+    "scan_scope",
+    "catalog_count",
+    "prefiltered_count",
+    "selected_count",
+    "scanned_count",
+    "matched_count",
+    "coverage_ratio",
+    "market_coverage_ratio",
+    "duration_ms",
+    "failures",
+    "exclusions",
+    "exclusion_details",
+    "rows",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "scan_id": {
+      "type": "string",
+      "pattern": "^scan_"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "partial",
+        "cancelled"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "as_of": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "partial_bar_policy": {
+      "const": "excluded"
+    },
+    "point_in_time_universe": {
+      "type": "boolean"
+    },
+    "scan_scope": {
+      "enum": [
+        "direct_detail",
+        "full_market_two_stage",
+        "fallback_direct"
+      ]
+    },
+    "catalog_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "prefiltered_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "selected_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scanned_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "matched_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "coverage_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "market_coverage_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "failures": {
+      "type": "array"
+    },
+    "exclusions": {
+      "type": "object"
+    },
+    "exclusion_details": {
+      "type": "array"
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "bar_timestamp",
+          "event_start_ts",
+          "decision_ts",
+          "setup_side",
+          "setup_quality",
+          "setup_quality_type",
+          "research_eligible",
+          "is_partial_bar",
+          "data_quality",
+          "required_history_bars",
+          "evidence",
+          "price",
+          "change_1",
+          "relative_volume",
+          "dollar_volume",
+          "matched_setup_id",
+          "matched_setup_version",
+          "matched_setup_name",
+          "matched_setup_category"
+        ],
+        "properties": {
+          "setup_side": {
+            "enum": [
+              "long",
+              "short",
+              "neutral"
+            ]
+          },
+          "setup_quality": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "setup_quality_type": {
+            "const": "heuristic_score"
+          },
+          "research_eligible": {
+            "type": "boolean"
+          },
+          "is_partial_bar": {
+            "const": false
+          },
+          "required_history_bars": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "evidence": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "breadth": {
+      "type": "object",
+      "description": "Participation statistics over symbols with bars in this scan; regime is a heuristic label."
+    },
+    "relative_strength": {
+      "type": "object",
+      "description": "Scope and method of the per-row rs_rating (1-99 percentile within this scan)."
+    },
+    "filter": {
+      "type": "object"
+    },
+    "near_misses": {
+      "type": "array",
+      "description": "Highest-quality non-matching symbols with the rules they failed."
+    }
+  }
+}

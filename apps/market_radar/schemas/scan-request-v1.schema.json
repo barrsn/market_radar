@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scan-request-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "setup_id",
+    "timeframe",
+    "universe_id"
+  ],
+  "properties": {
+    "setup_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeframe": {
+      "enum": [
+        "5m",
+        "15m",
+        "1h",
+        "1d"
+      ]
+    },
+    "universe_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "enum": [
+        "auto",
+        "demo",
+        "yahoo",
+        "local"
+      ]
+    },
+    "scan_mode": {
+      "enum": [
+        "auto",
+        "direct",
+        "two_stage"
+      ]
+    },
+    "result_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "max_candidates": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "min_avg_volume": {
+      "type": "number",
+      "minimum": 0
+    },
+    "min_dollar_volume": {
+      "type": "number",
+      "minimum": 0
+    },
+    "min_price": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_price": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sort_by": {
+      "enum": [
+        "setup_quality",
+        "symbol",
+        "avg_volume_20",
+        "dollar_volume",
+        "price",
+        "change_1",
+        "relative_volume",
+        "rs_rating"
+      ]
+    },
+    "as_of": {
+      "type": "string",
+      "pattern": "Z$"
+    },
+    "filter_expression": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400,
+      "description": "Post-match filter: clauses 'field op value' joined by 'and'. Fields: setup_quality, price, change_1, relative_volume, dollar_volume, avg_volume_20, rs_rating, rs_score, evidence.<key>."
+    }
+  }
+}

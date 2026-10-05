@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "universe_id": "demo",
+  "point_in_time": false,
+  "symbols": [
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "TSLA",
+    "AMD",
+    "META",
+    "AMZN",
+    "GOOGL",
+    "NFLX",
+    "PLTR",
+    "JPM",
+    "XOM",
+    "LLY",
+    "COST",
+    "SMCI",
+    "COIN",
+    "MSTR",
+    "UBER",
+    "AVGO",
+    "QCOM",
+    "MU",
+    "PANW",
+    "SHOP",
+    "CRM"
+  ]
+}

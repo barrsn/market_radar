@@ -31,8 +31,19 @@ class FrontendContractTests(unittest.TestCase):
         for endpoint in ("/api/chart?", "/api/signals?", "/api/stream?", "/api/market", "/api/setup-evidence", "new EventSource("):
             self.assertIn(endpoint, self.app)
 
+    def test_breadth_tab_and_kpi_card_are_wired(self):
+        for element_id in ("breadthContent", "breadthRefresh", "kpiBreadthCard", "kpiBreadthSpark"):
+            with self.subTest(element_id=element_id):
+                self.assertIn(f'id="{element_id}"', self.html)
+                self.assertIn(f"$('{element_id}')", self.app)
+        self.assertIn('data-tab="breadth"', self.html)
+        self.assertIn("/api/breadth", self.app)
+
     def test_hot_lists_tab_is_wired_to_the_snapshot_endpoint(self):
-        for element_id in ("hotListsContent", "hotListRefresh", "hotListMinPrice", "hotListLimit"):
+        # The price/liquidity filters moved to the grid's Hot lists bar and apply to both views.
+        for element_id in ("hotListsContent", "hotListRefresh", "hotListLimit", "hotGridMinPrice", "hotGridMinDollar",
+                           "hotGridList", "hotGridLimit", "hotGridDerivatives", "hotRows", "hotHead",
+                           "hotGridScan", "hotGridScanTf"):
             with self.subTest(element_id=element_id):
                 self.assertIn(f'id="{element_id}"', self.html)
                 self.assertIn(f"$('{element_id}')", self.app)
@@ -40,10 +51,21 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("'hotLists'", self.app)
         self.assertIn('data-tab="hotLists"', self.html)
         self.assertIn("/api/hotlists?", self.app)
+        self.assertIn("/api/hotlists/${", self.app)  # one list, full rows, for the grid
+        self.assertIn('id="gridSource"', self.html)
+        self.assertIn("#gridSource button", self.app)
         # A capability-gated list is NO DATA, not an empty result: the panel must show
         # unavailable lists with their reason rather than hiding them.
         self.assertIn("missing_capabilities", self.app)
         self.assertIn("Unavailable on this snapshot", self.app)
+        # "Intraday setups" scans the grid's own symbols, which only a `universe` object can carry,
+        # with setup ids that must exist in the catalog.
+        self.assertIn("universe: { universe_id: 'us_all', symbols }", self.app)
+        from backend.setups import SETUPS
+        import re
+        listed = re.search(r"INTRADAY_TREND_SETUPS = \[([^\]]+)\]", self.app).group(1)
+        for setup_id in re.findall(r"'([a-z_]+)'", listed):
+            self.assertIn(setup_id, SETUPS)
 
     def test_charts_and_streams_use_the_rows_own_timeframe_not_the_scan_label(self):
         # A multi-timeframe result's `timeframe` is a display label ("1h+1d") that no

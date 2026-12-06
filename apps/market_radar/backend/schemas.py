@@ -9,7 +9,7 @@ UTC = timezone.utc
 TIMEFRAMES = {"5m", "15m", "1h", "1d"}
 PROVIDERS = {"auto", "demo", "yahoo", "local", "tvremix", "alpaca"}
 SCAN_MODES = {"auto", "direct", "two_stage"}
-SORT_FIELDS = {"setup_quality", "symbol", "avg_volume_20", "dollar_volume", "price", "change_1", "relative_volume", "rs_rating"}
+SORT_FIELDS = {"setup_quality", "symbol", "avg_volume_20", "dollar_volume", "price", "change_1", "relative_volume", "rs_rating", "rs_rating_market"}
 
 
 def utc_now() -> datetime:

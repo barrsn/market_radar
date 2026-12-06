@@ -15,7 +15,8 @@
     "rate_limit_per_minute": 180,
     "batch_rate_limit_per_minute": 360,
     "batch_workers": 8,
-    "batch_size": 800
+    "batch_size": 800,
+    "close_history_enabled": true
   },
   "universe": {
     "timeout_seconds": 6,

@@ -54,6 +54,24 @@ def now_iso() -> str:
     return iso_utc(utc_now())
 
 
+
+# Warrants, units and rights trade next to the shares and are listed in the same Nasdaq
+# Trader directory; Yahoo labels many of them quote_type EQUITY. NYSE-style symbols carry a
+# suffix (AAC.W, AAC.U, XYZ.R); Nasdaq uses a fifth letter (RVMDW, ACGCU, ...RR). Measured
+# live 2026-12-03: they topped Top % Gainers (+2,295% from open) and Gap Down (-100%).
+DERIVATIVE_SUFFIXES = (".W", ".WS", ".WT", ".U", ".R", ".RT")
+
+
+def is_derivative_listing(symbol: str, name: str | None = None) -> bool:
+    text = str(symbol or "").upper()
+    if text.endswith(DERIVATIVE_SUFFIXES):
+        return True
+    if "." not in text and "-" not in text and len(text) == 5 and text[-1] in "WUR":
+        return True
+    # Names only for warrants: "unit" / "right" also occur in real company names
+    # (United ..., Unit Corp), so those rely on the symbol conventions above.
+    return "warrant" in str(name or "").lower()
+
 @dataclass(frozen=True)
 class SymbolMaster:
     """Identity and classification for one tradeable symbol.

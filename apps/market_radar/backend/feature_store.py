@@ -30,6 +30,7 @@ from collections import Counter
 from typing import Any, Literal
 
 from . import accel
+from .data_contracts import is_derivative_listing
 
 Backend = Literal["auto", "polars", "stdlib"]
 
@@ -91,6 +92,9 @@ def _stdlib_rank_and_filter(quotes: list[dict], hint: str, min_price: float, max
         reason = None
         if quote_type and allowed_quote_types and quote_type not in allowed_quote_types:
             reason = "unsupported_instrument_type"
+        elif allowed_quote_types and "WARRANT" not in allowed_quote_types and is_derivative_listing(row.get("symbol", ""), row.get("name")):
+            # Yahoo labels many warrants/units/rights EQUITY; the symbol says what they are.
+            reason = "derivative_listing"
         elif allowed_sectors and sector not in allowed_sectors:
             reason = "sector_not_allowed"
         elif allowed_industries and industry not in allowed_industries:

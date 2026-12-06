@@ -23,6 +23,13 @@ from .feature_snapshot import FeatureRow, Snapshot, query_multi_sort, query_proj
 
 SUPPORTED_LIMITS: tuple[int | str, ...] = (10, 20, 50, 100, 250, "ALL")
 MIN_FIELD_COVERAGE = 0.01  # at least 1% of rows must carry a real value, or the list is UNAVAILABLE
+# Every list row carries the same context columns, so a list can be shown as a full grid
+# (price, change, volume, liquidity, RS, distance to the 52-week high) and not only as
+# "symbol + the one ranking number". Fields missing from a row stay null -- unknown.
+CONTEXT_FIELDS = ("symbol", "name", "last", "change_pct", "from_open_pct", "volume", "avg_volume", "rel_volume",
+                  "rvol_pace", "dollar_volume", "market_cap", "rs_rating_market", "rs_market", "dist_52w_high_pct",
+                  "gap_pct", "gap_held_pct", "range_position", "trend_up_score", "trend_down_score", "trend_state",
+                  "session_elapsed_pct", "sector", "industry", "security_type", "feature_tier")
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +107,7 @@ def run_hot_list(snapshot: Snapshot, spec: HotListSpec, limit: int | str | None 
     ranked = query_multi_sort(eligible, list(spec.ranking_fields))
     limited = ranked if limit == "ALL" else ranked[:limit]
     fields = projection_fields if projection_fields is not None else tuple(dict.fromkeys(
-        ["symbol", "last", "sector", "industry"] + [f for f, _ in spec.ranking_fields]
+        list(CONTEXT_FIELDS) + [f for f, _ in spec.ranking_fields]
     ))
     projected = query_project(limited, list(fields), limit=None if limit == "ALL" else limit)
     return HotListResult(spec.id, "ok", (), tuple(projected), limit, len(eligible),
@@ -147,6 +154,15 @@ _REGISTRY_ENTRIES = [
           ["volume"], [("volume", True)]),
     _spec("most_active_dollar_volume", "Most Active ($ Volume)", "activity", "Highest dollar_volume.",
           ["dollar_volume"], [("dollar_volume", True)]),
+    _spec("unusual_volume", "Unusual Volume", "activity",
+          "Today's volume vs the average daily volume (partial day while the market is open, so it understates). Average volume >= 100K.",
+          ["rel_volume"], [("rel_volume", True), ("dollar_volume", True)], filter_expression="rel_volume >= 2 and avg_volume >= 100000"),
+    _spec("unusual_volume_up", "Unusual Volume · Up", "activity",
+          "Relative volume >= 2 on an up day. Volume with price, not a forecast.",
+          ["rel_volume", "change_pct"], [("rel_volume", True), ("change_pct", True)], filter_expression="rel_volume >= 2 and change_pct > 0 and avg_volume >= 100000"),
+    _spec("volume_pace_leaders", "Volume Pace Leaders", "activity",
+          "Today's volume vs what an average day has traded BY THIS TIME of the session (generic U-shaped intraday profile; an estimate). Fair from the first 15 minutes, unlike plain relative volume. Average volume >= 100K.",
+          ["rvol_pace"], [("rvol_pace", True), ("dollar_volume", True)], filter_expression="rvol_pace >= 2 and avg_volume >= 100000"),
     _spec("highest_tod_rvol", "Highest TOD RVOL", "activity",
           "Highest time-of-day relative volume (cumulative volume through session minute T vs the historical median through the same minute). Intraday snapshots only.",
           ["tod_rvol"], [("tod_rvol", True)]),
@@ -157,9 +173,9 @@ _REGISTRY_ENTRIES = [
           ["session_range_pct"], [("session_range_pct", True)]),
     # LEVELS
     _spec("new_hod", "New HOD", "levels", "Currently at a new high of day (is_new_hod == true).",
-          ["is_new_hod"], [("distance_hod_pct", False)], filter_expression="is_new_hod == true"),
+          ["is_new_hod"], [("distance_hod_pct", False), ("change_pct", True)], filter_expression="is_new_hod == true"),
     _spec("new_lod", "New LOD", "levels", "Currently at a new low of day (is_new_lod == true).",
-          ["is_new_lod"], [("distance_lod_pct", True)], filter_expression="is_new_lod == true"),
+          ["is_new_lod"], [("distance_lod_pct", True), ("change_pct", False)], filter_expression="is_new_lod == true"),
     _spec("new_20d_high", "New 20D High", "levels", "Currently at a new 20-day high (is_new_20d_high == true).",
           ["is_new_20d_high"], [("change_pct", True)], filter_expression="is_new_20d_high == true"),
     _spec("new_20d_low", "New 20D Low", "levels", "Currently at a new 20-day low (is_new_20d_low == true).",
@@ -170,6 +186,32 @@ _REGISTRY_ENTRIES = [
           ["is_new_52w_low"], [("change_pct", False)], filter_expression="is_new_52w_low == true"),
     _spec("near_52w_high", "Near 52W High", "levels", f"Within {2.0}% of the 52-week high.",
           ["dist_52w_high_pct"], [("dist_52w_high_pct", False)], filter_expression="dist_52w_high_pct >= -2"),
+    _spec("rs_leaders_near_high", "RS Leaders Near Highs", "leadership",
+          "RS rating >= 80 and within 5% of the 52-week high: strong multi-month leadership still near its highs. Descriptive, not a forecast.",
+          ["rs_rating_market", "dist_52w_high_pct"], [("rs_rating_market", True), ("dist_52w_high_pct", False)],
+          filter_expression="rs_rating_market >= 80 and dist_52w_high_pct >= -5"),
+    # INTRADAY TREND (quote tier: every symbol in the snapshot, no extra provider call)
+    _spec("intraday_trend_up", "Intraday Trend · Up", "intraday_trend",
+          "Trend-day score >= 60: up on the day and from the open, last price near the high of the day, volume ahead of pace, RS leader, above its 50/200-day. 0-100, a priori weights, descriptive -- not a forecast.",
+          ["trend_up_score"], [("trend_up_score", True), ("rvol_pace", True)], filter_expression="trend_up_score >= 60 and from_open_pct > 0 and change_pct > 0 and avg_volume >= 100000"),
+    _spec("intraday_trend_down", "Intraday Trend · Down", "intraday_trend",
+          "Trend-day score >= 60 on the short side: down on the day and from the open, near the low of the day, volume ahead of pace, RS laggard, below its 50/200-day.",
+          ["trend_down_score"], [("trend_down_score", True), ("rvol_pace", True)], filter_expression="trend_down_score >= 60 and from_open_pct < 0 and change_pct < 0 and avg_volume >= 100000"),
+    _spec("gap_and_go", "Gap & Go (gap held)", "intraday_trend",
+          "Gapped up >= 2%, still holding >= 75% of the gap, above the open and in the upper half of the day's range.",
+          ["gap_held_pct", "range_position"], [("gap_held_pct", True), ("rvol_pace", True)],
+          filter_expression="gap_pct >= 2 and gap_held_pct >= 75 and from_open_pct > 0 and range_position >= 0.5 and avg_volume >= 100000"),
+    _spec("gap_fade", "Gap Fade (gap filled)", "intraday_trend",
+          "Gapped up >= 2% and has given back more than 75% of the gap (gap_held_pct < 25): failed gap.",
+          ["gap_held_pct"], [("gap_held_pct", False), ("gap_pct", True)], filter_expression="gap_pct >= 2 and gap_held_pct < 25 and avg_volume >= 100000"),
+    _spec("gap_down_reclaim", "Gap Down Reclaim", "intraday_trend",
+          "Gapped down >= 2% and now trades above the open in the upper half of the range: buyers absorbed the gap.",
+          ["gap_pct", "range_position"], [("from_open_pct", True), ("range_position", True)],
+          filter_expression="gap_pct <= -2 and from_open_pct > 0 and range_position >= 0.5 and avg_volume >= 100000"),
+    _spec("closing_at_highs", "Holding Highs on Volume", "intraday_trend",
+          "Up >= 2% with the last price in the top 10% of the day's range and volume ahead of pace (rvol_pace >= 1.5).",
+          ["range_position", "rvol_pace"], [("rvol_pace", True), ("change_pct", True)],
+          filter_expression="range_position >= 0.9 and change_pct >= 2 and rvol_pace >= 1.5 and avg_volume >= 100000"),
     # GAP
     _spec("gap_up", "Gap Up", "gap", "Positive gap_pct.", ["gap_pct"], [("gap_pct", True)], filter_expression="gap_pct > 0"),
     _spec("gap_down", "Gap Down", "gap", "Negative gap_pct.", ["gap_pct"], [("gap_pct", False)], filter_expression="gap_pct < 0"),
@@ -191,5 +233,9 @@ _REGISTRY_ENTRIES = [
     _spec("industry_rs_52w_leaders", "Industry Leaders (52W)", "leadership",
           "Highest 12-month return percentile within the symbol's own industry (min. 5 constituents).",
           ["rs_52w_industry_rank"], [("rs_52w_industry_rank", True), ("return_52w_pct", True)]),
+    # Multi-horizon (1-12 month) rating from the cached daily-close history tier.
+    _spec("rs_rating_leaders", "RS Rating Leaders", "leadership",
+          "Highest balanced RS rating (1-99; 21/63/126/189/252-session percentiles, weighted 0.20/0.30/0.20/0.15/0.15). Not the official IBD rating.",
+          ["rs_rating_market"], [("rs_rating_market", True), ("rs_market", True)]),
 ]
 HOT_LIST_REGISTRY: dict[str, HotListSpec] = {spec.id: spec for spec in _REGISTRY_ENTRIES}

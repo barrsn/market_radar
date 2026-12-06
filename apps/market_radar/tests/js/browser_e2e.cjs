@@ -165,6 +165,13 @@ async function main() {
     const market = await evaluate("({ sectors: document.querySelectorAll('#marketContent .rrg-sector').length, rows: document.querySelectorAll('#marketContent tr[data-etf]').length, regime: document.querySelector('#marketContent .regime-card h3')?.textContent, industries: document.querySelectorAll('#marketContent .market-table.compact tbody tr').length })");
     check('market tab shows regime, RRG and sectors', market.sectors >= 10 && market.rows >= 10 && market.industries > 0, JSON.stringify(market));
     await screenshot('06b_market');
+    // Group RS ranking (sector + industry) appears once a full-market Yahoo scan has
+    // published a snapshot with the close-history tier; otherwise it must SAY why.
+    await waitFor("state.groups && state.groups.sector && state.groups.industry", 30000, 'group RS payloads');
+    const groups = await evaluate("({ sector: state.groups.sector.status, industry: state.groups.industry.status, reason: state.groups.industry.reason || null, tables: [...document.querySelectorAll('#marketContent .market-block h4')].filter(h => /RS ranking|industries [(]RS[)]|rising fastest/.test(h.textContent)).length, rows: [...document.querySelectorAll('#marketContent .market-block')].filter(b => /RS ranking|industries [(]RS[)]/.test(b.querySelector('h4')?.textContent || '')).reduce((n, b) => n + b.querySelectorAll('tbody tr').length, 0), leaders: document.querySelectorAll('#marketContent .market-block button[data-symbol-filter]').length })");
+    check('group RS ranking renders or explains why not', groups.sector === 'ok' ? (groups.tables >= 3 && groups.rows >= 20) : groups.tables >= 1 && !!groups.reason, JSON.stringify(groups));
+    await evaluate("[...document.querySelectorAll('#marketContent .market-block h4')].find(h => /Sector RS ranking/.test(h.textContent))?.scrollIntoView(); true");
+    await screenshot('06d_group_rs');
     await evaluate("document.querySelector('#marketContent tr[data-etf=\"XLK\"]').click(); true");
     check('sector click filters the grid', await evaluate("document.querySelector('#rowSearch').value === 'Technology'"));
     await evaluate("document.querySelector('#rowSearch').value=''; document.querySelector('#rowSearch').dispatchEvent(new Event('input')); true");

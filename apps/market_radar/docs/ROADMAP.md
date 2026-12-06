@@ -33,7 +33,20 @@ TF column (shown only on multi-leg results), per-row timeframe for chart/levels/
 symbol+timeframe row keys. Doing it exposed that the chart failed to load for every
 multi-timeframe row; see MASTER_PROGRESS.
 
-### 1. Close the remaining 7 hot lists with a cached history tier
+### 1. Close the remaining 7 hot lists with a cached history tier — PARTLY DONE 2026-12-03
+**Done:** `backend/close_history.py` — whole-market daily closes from Yahoo `spark`
+(20 symbols/request, measured), disk-cached once per completed session, incremental 5-day
+refresh with split re-adjustment detection, circuit breaker, started in the background by a
+full-market Yahoo scan. Live: 12,674 series, 639 requests, 0 failures, 92 s cold; instant on
+restart. `rs_market`/`rs_sector`/`rs_industry` now cover ~93%/48%/48% of the market (were
+0%), plus a new whole-market `rs_rating_market` (balanced 1-99, adapted from
+xang1234/stock-screener) and its hot list. 23 of 27 lists available.
+**Found and guarded:** Yahoo serves UNADJUSTED reverse splits (spark at every range, chart
+v8 at range=2y) — 263 series (2.1%) are now excluded from RS as discontinuous, and daily
+bars get a visible `PRICE_DISCONTINUITY` flag.
+**Still open:** `atr_pct`, `is_new_20d_high/low` need high/low (spark is close-only) and
+`tod_rvol` needs intraday history — a per-symbol chart fetch tier, ~13K requests, not yet
+justified.
 **Evidence:** `tools/live_diagnostics.py` against a real 12,697-row snapshot shows 19 of
 26 lists available — the three 52-week leadership lists added 2026-09-22 cover the whole
 market straight from the quote sweep. The 7 gaps — `highest_tod_rvol`,
@@ -60,6 +73,74 @@ tab and the RS lists, with counts that reconcile against the coverage funnel.
 ---
 
 ## NEXT
+
+### 2b. ~~Industry/sector group ranking off the history tier~~ — DONE 2026-12-03
+`backend/group_rank.py` + `/api/groups?dimension=sector|industry` + four Market-tab tables
+(sector ranking, strongest / fastest-rising / weakest industries). Median
+`rs_rating_market` of rated members (min. 3), rank change vs 5 and 20 sessions ago from
+prefix-only closes (`CloseHistory.market_ratings`, computed once per session), leaders gated
+to price >= $5 and >= $5M average dollar volume. Live: 12 sectors, 140 industries over
+9,853 rated of 12,773 stocks. Unavailable (with reason) below 1,000 snapshot symbols: a
+68-symbol scan replaced the full-market snapshot during testing and produced a "1/6 sectors"
+table. Scan rows carry `rs_rating_market` (sortable, filterable, "RS Mkt" column); the RS
+Leaders preset uses it in live mode. The 1-day "Leading industries today" tables remain
+alongside — retiring them is a separate decision.
+**Publish rule — DONE 2026-12-03:** a scan covering < 50% of the current snapshot's symbols
+no longer replaces it while that snapshot is < 4 h old (`ScanEngine._should_publish`); the
+outcome is recorded in `provenance.feature_snapshot`.
+
+### 2d. ~~Whole-market breadth with history~~ — DONE 2026-12-03
+`backend/market_breadth.py` + `CloseHistory.market_breadth` + `/api/breadth` + Market-tab
+panel (6 tiles, % above 50/200-day chart, A/D line). Closing basis, 60 sessions, today's
+EQUITY >= $1 universe, unknown never counted as down, discontinuous series excluded,
+survivorship disclosed. The scan "Breadth" KPI now shows whole-market breadth; before, it
+was computed over the 40-80 candidates the scan had selected for strength. The regime label
+uses whole-market % above 50/200-day instead of one day's Nasdaq advancers. Live
+2026-12-02: 5,704 measured of 6,003, 207 discontinuous excluded, 42% > 50d, 37% > 200d,
+124 / 106 closing 52-week highs/lows. Ranking tie-break: quality, then `rs_rating_market`,
+then dollar volume.
+**Extended 2026-12-03 (same day):** 120-session window, McClellan oscillator, Zweig
+breadth thrust, 10-session high-low index, per-sector breadth table, a dedicated Breadth tab
+(6 charts) and a clickable Breadth KPI card with a sparkline. 52-week highs/lows are null,
+not 0, on sessions without 252 prior closes.
+
+### 2e. ~~Hot lists in the grid; scan status honesty~~ — DONE 2026-12-03
+Hot lists are a second source of the Radar Grid (Scan results | Hot lists): full context
+columns, sortable, click or arrow keys chart the symbol. Defects found live and fixed with
+tests: warrants/units/rights (Yahoo labels many EQUITY) topped the movers lists and entered
+scans (now excluded by symbol convention, `instruments=all` to include); a zero pre-trade
+open printed "Gap Down -100%" (zero prices are unknown); young listings tripped the Yahoo
+circuit breaker and failed 45 healthy symbols in one scan (the breaker now counts only
+429/5xx/network/timeouts); unquoted derivatives and too-young symbols made every
+full-market scan PARTIAL (now exclusions with counts). Live: failures 156 -> 4. New lists:
+Unusual Volume, Unusual Volume · Up, RS Leaders Near Highs.
+**Open:** `dist_52w_high_pct` near -100% for some reverse-split names (Yahoo's 52-week high
+is not split-adjusted) -- flag or drop; a symbol whose chart has no bars is still a failure
+rather than an exclusion.
+
+### 2f. ~~Intraday trend tooling on the hot lists~~ — DONE 2026-12-03
+Session-time features on every snapshot row (quote tier, no extra provider call):
+`session_elapsed_pct`, `rvol_pace` (volume vs an average day's volume BY THIS TIME, from a
+generic U-shaped intraday profile -- an estimate, unknown in the first 15 minutes),
+`range_position`, `gap_held_pct`, and a 0-100 `trend_up_score` / `trend_down_score` (a priori
+weights: from open 25, range position 25, volume pace 20, change 10, RS rating 10, daily
+trend 10; unknown parts carry no weight; under 60 of 100 weight known -> unknown). New lists:
+Intraday Trend Up/Down, Gap & Go, Gap Fade, Gap Down Reclaim, Holding Highs on Volume,
+Volume Pace Leaders. New 5m/15m setups: VWAP Trend Day, Intraday Trend Pullback, HOD/LOD Flag
+Break. The hot grid's "Intraday setups" button scans exactly its own symbols on 5m/15m.
+Defects found and fixed with tests: (1) after a 5m/15m/1h scan, a detail-scanned row's
+previous close, today's open/high/low, 20-day and 52-week levels and 50/100/200-day averages
+came from the last 5-minute bar (change_pct was a 5-minute return; "New 52W High" fired on a
+few days of 5m bars); (2) every scan request with a `universe` object failed at start
+(`spec_version` did not round-trip). Live: the Trend Up list's top 50 ($5, $5M) -> 24 confirm
+VWAP Trend Day on 5m bars. The score is a ranking aid, not tested as a forecast.
+**Open:** the trend-day score saturates at 100 for big movers (ties broken by volume pace);
+VWAP Trend Day quality saturates similarly; an event study of the new lists/setups against
+matched controls is the only basis on which any threshold may change.
+
+### 2c. Bar-tier split guard for setups
+`PRICE_DISCONTINUITY` is only a flag today; 1d setups still evaluate such series. Decide
+whether to refetch with a shorter range (chart v8 was adjusted at <=1y for MKDW) or exclude.
 
 ### 3. Scheduled snapshot refresh
 **Evidence:** a snapshot is only published when a scan happens, so the Hot lists tab is

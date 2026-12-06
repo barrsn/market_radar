@@ -29,6 +29,11 @@ def bar_quality_flags(bars: list[Bar], timeframe: str, lookback: int = 60) -> li
         flags.add("OUTLIER")
     if any(bar.volume <= 0 for bar in recent[-5:]):
         flags.add("ZERO_VOLUME")
+    # Unadjusted split/reverse split (Yahoo serves these; see close_history.py) or an
+    # extreme one-session move: returns spanning it are not comparable.
+    from .close_history import has_price_discontinuity
+    if timeframe == "1d" and has_price_discontinuity([bar.close for bar in recent], window=len(recent)):
+        flags.add("PRICE_DISCONTINUITY")
     if any(bar.high < max(bar.open, bar.close) or bar.low > min(bar.open, bar.close) for bar in recent):
         flags.add("CORRUPT")
     return sorted(flags)

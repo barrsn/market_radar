@@ -24,6 +24,18 @@ class ProviderError(RuntimeError):
     pass
 
 
+class InsufficientHistory(ProviderError):
+    """The provider answered, but the symbol has fewer bars than the setup needs."""
+
+
+def provider_level_failure(message: str) -> bool:
+    """True for failures that say the PROVIDER is struggling (throttling, 5xx, network,
+    timeouts) -- the only ones a circuit breaker should count. A 404 or an empty chart for
+    one delisted ticker says nothing about the next symbol."""
+    text = message.lower()
+    return any(token in text for token in ("http error 429", "http error 5", "urlerror", "timeouterror", "timed out", "connection"))
+
+
 class RateLimiter:
     def __init__(self, per_minute: int):
         self.interval = 60.0 / max(1, int(per_minute))
@@ -310,14 +322,19 @@ class YahooProvider:
             return bars
         params = urlencode({"interval": interval, "range": range_, "includePrePost": "false", "events": "div,splits"})
         encoded = quote(self._symbol(symbol))
-        payload = self._request_json([
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?{params}",
-            f"https://query2.finance.yahoo.com/v8/finance/chart/{encoded}?{params}",
-        ], self.rate, cancel_event)
         try:
+            payload = self._request_json([
+                f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?{params}",
+                f"https://query2.finance.yahoo.com/v8/finance/chart/{encoded}?{params}",
+            ], self.rate, cancel_event)
             bars = self._parse_chart(payload, timeframe, as_of)
             if len(bars) < required:
-                raise ProviderError(f"insufficient_history:{len(bars)}/{required}")
+                # A young listing is a property of the SYMBOL, not a provider fault: the
+                # request succeeded. Counting it toward the breaker opened the circuit on
+                # three recent IPOs in a row and failed 45 healthy symbols in one live
+                # full-market scan (2026-12-03).
+                self._record("bars", True)
+                raise InsufficientHistory(f"insufficient_history:{len(bars)}/{required}")
             bars = bars[-max(required + 20, 400):]
             if data_lag(parse_utc(bars[-1].timestamp), timeframe, cutoff)["bars_behind"] == 0:
                 self.cache.set(key, [bar.to_dict() for bar in bars])  # a lagging feed is refetched next time
@@ -326,8 +343,14 @@ class YahooProvider:
                 self._circuit_open_until = 0.0
             self._record("bars", True)
             return bars
+        except InsufficientHistory:
+            raise
         except Exception as exc:
+            if str(exc) == "cancelled":
+                raise
             self._record("bars", False, str(exc))
+            if not provider_level_failure(str(exc)):
+                raise
             with self._circuit_lock:
                 self._consecutive_failures += 1
                 if self._consecutive_failures >= 3:

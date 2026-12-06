@@ -281,7 +281,10 @@ function applyPreset(name) {
     leaders: { setup_id: 'minervini_trend_template', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_all', scan_mode: 'two_stage', max_candidates: 120, min_avg_volume: 500000, min_dollar_volume: 30000000, result_limit: 200 },
     contraction: { setup_id: 'volatility_squeeze', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_all', scan_mode: 'two_stage', max_candidates: 120, min_avg_volume: 500000, min_dollar_volume: 15000000, result_limit: 200 },
     bases: { setup_id: 'vcp', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_all', scan_mode: 'two_stage', max_candidates: 150, min_avg_volume: 300000, min_dollar_volume: 10000000, result_limit: 200, filter_expression: null },
-    rsLeaders: { setup_id: 'opportunity_radar', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_all', scan_mode: 'two_stage', max_candidates: 150, min_avg_volume: 500000, min_dollar_volume: 20000000, result_limit: 200, sort_by: 'rs_rating', filter_expression: 'rs_rating >= 80' },
+    // Live: rank against the WHOLE market (rs_rating_market, close-history tier). Demo has no
+    // such tier, so it keeps the scan-relative rating rather than returning nothing.
+    rsLeaders: { setup_id: 'opportunity_radar', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_all', scan_mode: 'two_stage', max_candidates: 150, min_avg_volume: 500000, min_dollar_volume: 20000000, result_limit: 200,
+      ...(state.status?.mode === 'demo' ? { sort_by: 'rs_rating', filter_expression: 'rs_rating >= 80' } : { sort_by: 'rs_rating_market', filter_expression: 'rs_rating_market >= 80' }) },
     vsa: { setup_id: 'vsa_spring', timeframe: '1d', universe_id: state.status?.mode === 'demo' ? 'demo' : 'us_liquid', scan_mode: 'auto', max_candidates: 100, min_avg_volume: 500000, min_dollar_volume: 10000000, result_limit: 200 },
   };
   applyRequest({ ...currentRequest(), ...presets[name] });
@@ -405,6 +408,7 @@ function updateProgress(progress = {}) {
 
 async function runScan(options = {}) {
   if ($('run').disabled) return;
+  const request = options?.request || currentRequest();
   state.keepSymbol = options?.keepSelection === true ? state.selectedSymbol : null;
   state.result = null;
   state.selectedRow = null;
@@ -416,7 +420,7 @@ async function runScan(options = {}) {
   banner('');
   resetSummary();
   try {
-    const started = await api('/api/scans', { method: 'POST', body: JSON.stringify(currentRequest()) });
+    const started = await api('/api/scans', { method: 'POST', body: JSON.stringify(request) });
     state.scanId = started.scan_id;
     $('statusScanId').textContent = `Scan ${started.scan_id}`;
     pollScan();
@@ -441,7 +445,9 @@ async function pollScan() {
     // A completed full-market scan publishes a new feature snapshot, so any hot lists
     // already on screen are now a version behind.
     state.hotLists = null;
-    if (state.activeTab === 'hotLists') loadHotLists();
+    if (state.activeTab === 'hotLists' || state.gridSource === 'hot') loadHotLists().then(() => { if (state.gridSource === 'hot') loadHotGrid(); });
+    // The same new snapshot carries the group ranking and whole-market breadth (scan KPI too).
+    loadGroups({ render: Boolean(state.market) });
     setRunning(false);
     $('export').disabled = false;
     setTimeout(() => $('progressPanel').classList.add('hidden'), 700);
@@ -508,17 +514,7 @@ function renderSummary(result) {
   $('kpiCatalog').textContent = `${fmtCompact(result.catalog_count)} catalog → ${fmtCompact(result.prefiltered_count)} eligible`;
   $('kpiDuration').textContent = result.duration_ms < 1000 ? `${fmt(result.duration_ms, 0)} ms` : `${fmt(result.duration_ms / 1000, 2)} s`;
   $('kpiScope').textContent = titleCase(result.scan_scope);
-  const summary = result.market_summary || {};
-  const breadth = result.breadth;
-  if (breadth && breadth.pct_above_sma50 != null) {
-    $('kpiBreadth').textContent = `${(breadth.pct_above_sma50 * 100).toFixed(0)}% >50d`;
-    $('kpiBreadthDetail').textContent = `${titleCase(breadth.regime)} · ${breadth.new_52w_highs}H/${breadth.new_52w_lows}L · n=${breadth.sample_size}`;
-    $('kpiBreadthDetail').title = `${breadth.regime_rule}. Sample: ${breadth.scope}. Heuristic label, not a forecast.`;
-  } else {
-    const breadthDenominator = (summary.advancers || 0) + (summary.decliners || 0);
-    $('kpiBreadth').textContent = breadthDenominator ? `${summary.advancers}/${summary.decliners}` : '-';
-    $('kpiBreadthDetail').textContent = summary.median_change == null ? 'Snapshot unavailable' : `Median ${fmtPercent(summary.median_change)} · ${fmtCompact(summary.quote_count)} quotes`;
-  }
+  renderBreadthKpi(result);
   const failures = result.failures?.length || 0;
   const fresh = result.data_freshness;
   const exclusions = Object.values(result.exclusions || {}).reduce((a, b) => a + b, 0);
@@ -608,7 +604,7 @@ function renderRows() {
   const start = (state.page - 1) * state.pageSize;
   const visible = rows.slice(start, start + state.pageSize);
   if (!visible.length) {
-    body.innerHTML = `<tr><td colspan="17" class="empty-state"><div class="empty-visual">0</div><strong>No matching rows</strong><span>${state.result?.rows.length ? 'Clear the table filter or change the client sort.' : 'The setup thresholds were not met.'}</span></td></tr>`;
+    body.innerHTML = `<tr><td colspan="18" class="empty-state"><div class="empty-visual">0</div><strong>No matching rows</strong><span>${state.result?.rows.length ? 'Clear the table filter or change the client sort.' : 'The setup thresholds were not met.'}</span></td></tr>`;
   } else {
     const fragment = document.createDocumentFragment();
     visible.forEach((row, localIndex) => {
@@ -630,6 +626,7 @@ function renderRows() {
         <td><span class="side-tag ${row.setup_side}">${escapeHtml(row.setup_side)}</span></td>
         <td><div class="quality-cell"><strong>${fmt(row.setup_quality, 1)}</strong><span class="quality-track"><i data-width="${Math.max(0, Math.min(100, Number(row.setup_quality) || 0))}"></i></span></div></td>
         <td data-col="rs" class="rs-cell">${row.rs_rating == null ? '<span class="muted-value" title="Not enough history or sample">-</span>' : `<strong>${fmt(row.rs_rating, 0)}</strong>`}</td>
+        <td data-col="rsm" class="rs-cell">${row.rs_rating_market == null ? '<span class="muted-value" title="No whole-market rating: close history not ready, too little history, a price discontinuity, or not Yahoo data">-</span>' : `<strong class="${row.rs_rating_market >= 80 ? 'number-positive' : ''}">${fmt(row.rs_rating_market, 0)}</strong>`}</td>
         <td data-col="rsd" class="rs-cell ${deltaClass(row.rs_change_5)}" title="RS rating change over 5 bars; 20 bars: ${row.rs_change_20 ?? '-'}">${row.rs_change_5 == null ? '-' : `${row.rs_change_5 > 0 ? '▲' : row.rs_change_5 < 0 ? '▼' : '·'} ${fmt(Math.abs(row.rs_change_5), 0)}`}</td>
         ${sparkline(row.spark)}
         <td data-col="price">${fmt(row.price, row.price >= 100 ? 2 : 3)}</td>
@@ -649,6 +646,7 @@ function renderRows() {
     body.appendChild(fragment);
     applyDataStyles(body);
   }
+  if (state.gridSource === 'hot') return;  // the footer belongs to the visible grid
   $('tableRange').textContent = rows.length ? `${start + 1}-${Math.min(start + state.pageSize, rows.length)} of ${rows.length}` : '0 results';
   $('pageLabel').textContent = `Page ${state.page} / ${pages}`;
   $('prevPage').disabled = state.page <= 1;
@@ -675,12 +673,18 @@ async function selectRow(row) {
   state.selectedRow = row;
   state.selectedSymbol = row.symbol;
   state.selectedRowKey = rowKey(row);
-  $('rows').querySelectorAll('tr[data-symbol]').forEach(tr => tr.setAttribute('aria-selected', tr.dataset.rowKey === state.selectedRowKey ? 'true' : 'false'));
-  $('chartEyebrow').textContent = `${row.matched_setup_category} · ${row.setup_side.toUpperCase()}`;
-  $('chartTitle').textContent = `${row.symbol} · ${row.matched_setup_name}`;
-  $('chartMeta').textContent = `Decision ${String(row.decision_ts).slice(0, 16).replace('T', ' ')} UTC`;
+  ['rows', 'hotRows'].forEach(id => $(id).querySelectorAll('tr[data-symbol]').forEach(tr => tr.setAttribute('aria-selected', tr.dataset.rowKey === state.selectedRowKey ? 'true' : 'false')));
+  if (row.hot_list) {
+    $('chartEyebrow').textContent = `Hot list · ${row.matched_setup_name}`;
+    $('chartTitle').textContent = `${row.symbol}${row.hot_row.name ? ` · ${row.hot_row.name}` : ''}`;
+    $('chartMeta').textContent = `Snapshot ${String(row.decision_ts).slice(0, 16).replace('T', ' ')} UTC`;
+  } else {
+    $('chartEyebrow').textContent = `${row.matched_setup_category} · ${row.setup_side.toUpperCase()}`;
+    $('chartTitle').textContent = `${row.symbol} · ${row.matched_setup_name}`;
+    $('chartMeta').textContent = `Decision ${String(row.decision_ts).slice(0, 16).replace('T', ' ')} UTC`;
+  }
   $('openWorkstation').disabled = false;
-  renderEvidence(row);
+  if (row.hot_list) renderHotEvidence(row); else renderEvidence(row);
   loadChart();
   restartStream();
   syncWatchButton();
@@ -868,7 +872,7 @@ async function fetchChart(symbol, timeframe, provider, query) {
 
 async function loadChart({ keepViewport = false } = {}) {
   const row = state.selectedRow;
-  if (!row || !state.result || !state.chart) return;
+  if (!row || !state.chart || (!state.result && !row.hot_list)) return;
   const s = state.chart.settings;
   const timeframe = s.timeframe || rowTimeframe(row);
   const provider = chartProvider(row);
@@ -1008,7 +1012,7 @@ function restartStream() {
   state.stream?.close();
   state.stream = null;
   $('chartLive').classList.remove('streaming');
-  const chartOn = state.chart?.settings.live && state.selectedRow && state.result;
+  const chartOn = state.chart?.settings.live && state.selectedRow && (state.result || state.selectedRow.hot_list);
   const symbols = liveGridOn() && state.result ? visibleSymbols() : [];
   if (!chartOn && !symbols.length) { $('streamStatus').textContent = ''; return; }
   const params = new URLSearchParams({ interval: String(state.chart.settings.interval || 5) });
@@ -1096,9 +1100,29 @@ function scheduleLiveGrid() {
 const QUADRANT_LABEL = { leading: 'Leading', weakening: 'Weakening', lagging: 'Lagging', improving: 'Improving' };
 const REGIME_LABEL = { risk_on: 'Risk-on', risk_off: 'Risk-off', mixed: 'Mixed' };
 
+// Group RS ranking is optional: it exists only once a full-market Yahoo scan has published a
+// snapshot with the close-history tier. Its failure never hides the Market tab. While the
+// history is still loading in the background, it re-checks every 20 s until it is ready.
+async function loadGroups({ render = true } = {}) {
+  clearTimeout(state.groupsTimer);
+  const unavailable = error => ({ status: 'unavailable', reason: error.message });
+  const [sector, industry, breadth] = await Promise.all([
+    ...['sector', 'industry'].map(dimension => api(`/api/groups?dimension=${dimension}`, { timeout: 15000 }).catch(unavailable)),
+    api('/api/breadth', { timeout: 15000 }).catch(unavailable)]);
+  state.groups = { sector, industry };
+  state.breadth = breadth;
+  renderBreadthKpi();
+  if (state.activeTab === 'breadth') renderBreadthTab();
+  if ((industry.reason === 'close_history_not_ready' || breadth.reason === 'close_history_not_ready') && industry.close_history?.state !== 'failed') {
+    state.groupsTimer = setTimeout(() => { if (!document.hidden) loadGroups(); }, 20000);
+  }
+  if (render && state.market) renderMarket();
+}
+
 async function loadMarket(refresh = false) {
   try {
     state.market = await api(`/api/market${refresh ? '?refresh=1' : ''}`, { timeout: 30000 });
+    await loadGroups({ render: false });
     renderMarket();
     renderRegimePill();
     if (state.selectedRow) renderContext(state.selectedRow);
@@ -1155,6 +1179,220 @@ function rrgSvg(sectors) {
   return `<svg class="rrg" viewBox="0 0 ${size} ${size}" role="img" aria-label="Sector rotation map versus SPY">${quadrants}${trails}</svg>`;
 }
 
+const GROUP_UNAVAILABLE = {
+  no_snapshot_published_yet: 'Run a full-market scan (universe "US all", two-stage) to build it.',
+  universe_too_narrow: 'The latest snapshot came from a narrow universe; a sector/industry ranking needs the whole market. Run a scan on "US all" (two-stage).',
+  close_history_not_ready: 'Whole-market daily history is still loading in the background (about 1-2 minutes after the first full-market scan of the session). Refresh shortly.',
+};
+
+function rankDelta(value, sessions) {
+  if (value == null) return '<span class="muted-value" title="Not ranked then">-</span>';
+  const arrow = value > 0 ? '▲' : value < 0 ? '▼' : '·';
+  return `<span class="${deltaClass(value)}" title="Rank change over ${sessions} sessions (▲ = moved up the table)">${arrow}${value ? Math.abs(value) : ''}</span>`;
+}
+
+function groupRsTable(title, payload, rows, dimension) {
+  const scope = payload?.universe_symbols ? ` · ${Number(payload.rated_symbols).toLocaleString()} rated of ${Number(payload.universe_symbols).toLocaleString()} stocks` : '';
+  const header = `<h4>${title} <small title="${escapeHtml(payload?.method || '')}">median whole-market RS · session ${escapeHtml(payload?.session || '-')}${scope}</small></h4>`;
+  if (!payload || payload.status !== 'ok') {
+    return `<section class="market-block">${header}<div class="empty-inline">Group RS ranking unavailable. ${escapeHtml(GROUP_UNAVAILABLE[payload?.reason] || payload?.reason || '')}</div></section>`;
+  }
+  const body = rows.map(g => `<tr>
+      <td><strong>${g.rank}</strong><small class="muted-value">/${g.group_count}</small></td>
+      <td>${rankDelta(g.rank_change_5, 5)}</td><td>${rankDelta(g.rank_change_20, 20)}</td>
+      <td class="group-name" title="${escapeHtml(g.name)}${dimension === 'industry' && g.sector ? ` · ${escapeHtml(g.sector)}` : ''}">${escapeHtml(g.name)}</td>
+      <td><strong class="${g.median_rating >= 80 ? 'number-positive' : g.median_rating < 30 ? 'number-negative' : ''}">${fmt(g.median_rating, 0)}</strong></td>
+      <td title="Share of rated members with RS >= 80">${fmt(g.strong_share * 100, 0)}%</td>
+      <td title="Median 20-session return in excess of SPY">${g.median_rs_20 == null ? '-' : pct(g.median_rs_20)}</td>
+      <td title="Members up today, among ${g.change_known} with a known change">${g.advancers_share == null ? '-' : `${fmt(g.advancers_share * 100, 0)}%`}</td>
+      <td title="${g.rated} rated of ${g.members} members">${g.rated}</td>
+      <td>${g.leaders.map(l => `<button class="link-button" data-symbol-filter="${escapeHtml(l.symbol)}" title="${escapeHtml(l.name || l.symbol)} · RS ${fmt(l.rating, 0)}">${escapeHtml(l.symbol)}</button>`).join(' ')}</td>
+    </tr>`).join('');
+  return `<section class="market-block">${header}<table class="market-table group-rs"><thead><tr><th>Rank</th><th>Δ5</th><th>Δ20</th><th>${dimension === 'sector' ? 'Sector' : 'Industry'}</th><th>RS</th><th>≥80</th><th>vs SPY 20D</th><th>Up today</th><th>#</th><th>Leaders</th></tr></thead><tbody>${body}</tbody></table></section>`;
+}
+
+// Breadth KPI: whole-market closing breadth (/api/breadth) when it exists. Otherwise the scan's
+// own numbers, labelled as the SAMPLE they are -- the scan's candidates were selected for
+// strength, so their breadth is not the market's.
+function renderBreadthKpi(result = state.result) {
+  const whole = state.breadth?.status === 'ok' ? state.breadth : null;
+  const detail = $('kpiBreadthDetail');
+  if (whole) {
+    const l = whole.latest;
+    $('kpiBreadth').textContent = l.pct_above_sma50 == null ? '-' : `${(l.pct_above_sma50 * 100).toFixed(0)}% >50d`;
+    detail.textContent = `Market · ${(l.pct_above_sma200 * 100).toFixed(0)}% >200d · ${l.new_52w_highs}H/${l.new_52w_lows}L · n=${fmtCompact(l.eligible_sma50)}`;
+    detail.title = `Whole market, session ${whole.session}: ${whole.method}`;
+    const values = (whole.series || []).slice(-60).map(r => r.pct_above_sma50).filter(v => v != null);
+    const spark = $('kpiBreadthSpark');
+    if (values.length > 1) {
+      const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+      const pts = values.map((v, i) => `${(i / (values.length - 1) * 100).toFixed(1)},${(16 - (v - lo) / span * 14).toFixed(1)}`).join(' ');
+      spark.innerHTML = `<polyline points="${pts}"></polyline>`;
+      spark.classList.remove('hidden');
+    }
+    return;
+  }
+  $('kpiBreadthSpark').classList.add('hidden');
+  if (!result) return;
+  const summary = result.market_summary || {};
+  const breadth = result.breadth;
+  if (breadth && breadth.pct_above_sma50 != null) {
+    $('kpiBreadth').textContent = `${(breadth.pct_above_sma50 * 100).toFixed(0)}% >50d`;
+    detail.textContent = `Scan sample · ${breadth.new_52w_highs}H/${breadth.new_52w_lows}L · n=${breadth.sample_size}`;
+    detail.title = `Sample, not the market: ${breadth.scope}. Whole-market breadth needs a full-market live scan.`;
+  } else {
+    const breadthDenominator = (summary.advancers || 0) + (summary.decliners || 0);
+    $('kpiBreadth').textContent = breadthDenominator ? `${summary.advancers}/${summary.decliners}` : '-';
+    detail.textContent = summary.median_change == null ? 'Snapshot unavailable' : `Today · median ${fmtPercent(summary.median_change)} · ${fmtCompact(summary.quote_count)} quotes`;
+    detail.title = 'One delayed snapshot of today\'s advancers/decliners, no history.';
+  }
+}
+
+const BREADTH_UNAVAILABLE = {
+  no_snapshot_published_yet: 'Whole-market breadth appears after the first full-market live scan.',
+  close_history_not_ready: 'Loading 2 years of daily closes for the whole market (about 2 minutes on first start)…',
+  universe_too_narrow: 'The last published snapshot covers too few stocks to call it market breadth.',
+};
+
+// One-axis line chart, 0..1 shares or any signed series; native <title> per session for hover.
+function breadthLineChart(rows, series, { percent = true, height = 150, label }) {
+  const w = 600, h = height, padL = 40, padR = 70, padT = 8, padB = 18;
+  const values = rows.flatMap(r => series.map(s => r[s.key])).filter(v => v != null);
+  if (!values.length) return '';
+  let lo = percent ? 0 : Math.min(0, ...values), hi = percent ? 1 : Math.max(0, ...values);
+  if (hi === lo) hi = lo + 1;
+  const x = i => padL + (rows.length === 1 ? 0 : i / (rows.length - 1)) * (w - padL - padR);
+  const y = v => padT + (1 - (v - lo) / (hi - lo)) * (h - padT - padB);
+  const fmtV = v => v == null ? '–' : percent ? `${(v * 100).toFixed(0)}%` : (v < 0 ? '−' : '') + fmtCompact(Math.abs(v));
+  const ticks = percent ? [0, 0.5, 1] : [lo, 0, hi].filter((v, i, a) => a.indexOf(v) === i);
+  const grid = ticks.map(t => `<line class="bc-grid${t === 0 && !percent ? ' zero' : ''}" x1="${padL}" x2="${w - padR}" y1="${y(t)}" y2="${y(t)}"></line><text class="bc-axis" x="${padL - 4}" y="${y(t) + 3}" text-anchor="end">${fmtV(t)}</text>`).join('');
+  // End labels name each line directly; nudge them apart when the lines finish close together.
+  const ends = series.map(s => ({ s, v: rows[rows.length - 1][s.key] })).filter(e => e.v != null).map(e => ({ ...e, y: y(e.v) + 3 })).sort((a, b) => a.y - b.y);
+  ends.forEach((e, i) => { if (i && e.y - ends[i - 1].y < 11) e.y = ends[i - 1].y + 11; });
+  const lines = series.map(s => {
+    const pts = rows.map((r, i) => r[s.key] == null ? null : `${x(i).toFixed(1)},${y(r[s.key]).toFixed(1)}`).filter(Boolean).join(' ');
+    return `<polyline class="bc-line ${s.cls}" points="${pts}"></polyline>`;
+  }).join('') + ends.map(e => `<text class="bc-end" x="${w - padR + 5}" y="${e.y.toFixed(1)}">${escapeHtml(e.s.short)} ${fmtV(e.v)}</text>`).join('');
+  const step = (w - padL - padR) / Math.max(1, rows.length - 1);
+  const hits = rows.map((r, i) => `<rect class="bc-hit" x="${(x(i) - step / 2).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${h - padT - padB}"><title>${r.date}\n${series.map(s => `${s.name}: ${fmtV(r[s.key])}`).join('\n')}</title></rect>`).join('');
+  const dates = `<text class="bc-axis" x="${padL}" y="${h - 4}">${rows[0].date}</text><text class="bc-axis" x="${w - padR}" y="${h - 4}" text-anchor="end">${rows[rows.length - 1].date}</text>`;
+  const legend = series.length > 1 ? `<div class="bc-legend">${series.map(s => `<span><i class="${s.cls}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>` : '';
+  return `${legend}<svg class="breadth-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(label)}">${grid}${lines}${hits}${dates}</svg>`;
+}
+
+function renderBreadthPanel() {
+  const b = state.breadth;
+  if (!b) return '';
+  if (b.status !== 'ok') {
+    return `<section class="market-block"><h4>Market breadth · whole market</h4><div class="empty-inline">${escapeHtml(BREADTH_UNAVAILABLE[b.reason] || `Unavailable: ${b.reason}`)}</div></section>`;
+  }
+  const l = b.latest, u = b.universe;
+  const share = v => v == null ? '–' : `${(v * 100).toFixed(0)}%`;
+  const signed = v => v == null ? '–' : `${v > 0 ? '+' : ''}${fmt(v, 0)}`;
+  const ratio = v => v == null ? '–' : fmt(v, 2);
+  const tile = (name, value, sub, tip) => `<div class="metric-card" title="${escapeHtml(tip)}"><span>${name}</span><strong>${value}</strong><small>${sub}</small></div>`;
+  const excluded = Object.entries(u).filter(([k]) => k.startsWith('excluded_')).map(([k, v]) => `${fmt(v, 0)} ${k.slice(9).replace(/_/g, ' ')}`);
+  const tiles = [
+    tile('Advancers', `${fmt(l.advancers, 0)} / ${fmt(l.decliners, 0)}`, `${share(l.advancers_share)} of ${fmtCompact(l.change_known)} known`, 'Advancers / decliners vs the previous close. Unknown is not counted as a decline.'),
+    tile('> 50-day SMA', share(l.pct_above_sma50), `${signed(l.pct_above_sma50_change_5 == null ? null : l.pct_above_sma50_change_5 * 100)} pts in 5 sessions · n=${fmtCompact(l.eligible_sma50)}`, 'Share of closes above their own 50-session simple moving average.'),
+    tile('> 200-day SMA', share(l.pct_above_sma200), `n=${fmtCompact(l.eligible_sma200)}`, 'Share of closes above their own 200-session SMA (stocks with 200+ sessions).'),
+    tile('52-wk highs / lows', `${fmt(l.new_52w_highs, 0)} / ${fmt(l.new_52w_lows, 0)}`, `net ${signed(l.net_new_highs)} · closing basis`, 'Close above the highest / below the lowest of the prior 252 closes. Closing basis, not intraday exchange counts.'),
+    tile('±4% day', `${fmt(l.up_4pct, 0)} / ${fmt(l.down_4pct, 0)}`, `5d ratio ${ratio(l.up_down_4pct_ratio_5d)} · 10d ${ratio(l.up_down_4pct_ratio_10d)}`, 'Stocks up / down at least 4% on the session; ratio = sum of ups / sum of downs over 5 and 10 sessions (Stockbee-style).'),
+    tile('A/D line, 20 sessions', signed(l.ad_line_change_20), `cumulative advancers − decliners`, 'Change of the cumulative advance/decline line over the last 20 sessions.'),
+  ].join('');
+  const smaChart = breadthLineChart((b.series || []).slice(-60), [
+    { key: 'pct_above_sma50', name: '% above 50-day SMA', short: '50d', cls: 's-a' },
+    { key: 'pct_above_sma200', name: '% above 200-day SMA', short: '200d', cls: 's-b' }], { height: 120, label: 'Share of stocks above their 50- and 200-day averages, last 60 sessions' });
+  return `<section class="market-block breadth-panel"><h4>Market breadth · whole market <small>session ${escapeHtml(b.session)} · ${fmtCompact(u.measured)} stocks</small><span class="toolbar-spacer"></span><button class="link-button" data-open-breadth>Full breadth dashboard ›</button></h4>
+    <div class="evidence-grid breadth-tiles">${tiles}</div>${smaChart}</section>`;
+}
+
+// Bars around a zero line (net new highs, +4% vs -4% days). Positive / negative bars use the
+// app's up/down colours and every bar has a hover title; ``pairs`` draws two mirrored series.
+function breadthBarChart(rows, { up, down, net, label, height = 120 }) {
+  const w = 600, h = height, padL = 40, padR = 70, padT = 8, padB = 18;
+  const valueOf = r => net ? (r[up] == null ? null : r[up] - r[down]) : null;
+  const ups = rows.map(r => net ? valueOf(r) : r[up]);
+  const downs = rows.map(r => net ? null : (r[down] == null ? null : -r[down]));
+  const known = [...ups, ...downs].filter(v => v != null);
+  if (!known.length) return '';
+  const hi = Math.max(1, ...known), lo = Math.min(0, ...known);
+  const y = v => padT + (hi - v) / (hi - lo) * (h - padT - padB);
+  const step = (w - padL - padR) / rows.length;
+  const bw = Math.max(1, step - 2);
+  const bar = (v, i, cls, tip) => v == null || v === 0 ? '' : `<rect class="bc-bar ${cls}" x="${(padL + i * step + 1).toFixed(1)}" y="${Math.min(y(v), y(0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(y(v) - y(0))).toFixed(1)}" rx="1"><title>${tip}</title></rect>`;
+  const marks = rows.map((r, i) => net
+    ? bar(ups[i], i, ups[i] >= 0 ? 'pos' : 'neg', `${r.date}: ${r[up]} highs − ${r[down]} lows = ${ups[i]}`)
+    : bar(ups[i], i, 'pos', `${r.date}: ${r[up]} up ≥4%`) + bar(downs[i], i, 'neg', `${r.date}: ${r[down]} down ≥4%`)).join('');
+  const last = rows[rows.length - 1];
+  const endLabel = net ? `net ${ups[ups.length - 1] ?? '–'}` : `${last[up]} / ${last[down]}`;
+  return `<svg class="breadth-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(label)}">
+    <line class="bc-grid zero" x1="${padL}" x2="${w - padR}" y1="${y(0)}" y2="${y(0)}"></line>
+    <text class="bc-axis" x="${padL - 4}" y="${y(hi) + 3}" text-anchor="end">${fmtCompact(hi)}</text><text class="bc-axis" x="${padL - 4}" y="${y(0) + 3}" text-anchor="end">0</text>${lo < 0 ? `<text class="bc-axis" x="${padL - 4}" y="${y(lo) + 3}" text-anchor="end">−${fmtCompact(-lo)}</text>` : ''}
+    ${marks}<text class="bc-end" x="${w - padR + 5}" y="${padT + 10}">${escapeHtml(endLabel)}</text>
+    <text class="bc-axis" x="${padL}" y="${h - 4}">${rows[0].date}</text><text class="bc-axis" x="${w - padR}" y="${h - 4}" text-anchor="end">${last.date}</text></svg>`;
+}
+
+function renderBreadthTab() {
+  const b = state.breadth;
+  const host = $('breadthContent');
+  if (!b) { host.innerHTML = '<div class="empty-inline">Loading breadth…</div>'; return; }
+  if (b.status !== 'ok') {
+    host.innerHTML = `<div class="empty-inline">${escapeHtml(BREADTH_UNAVAILABLE[b.reason] || `Unavailable: ${b.reason}`)}</div>`;
+    return;
+  }
+  const l = b.latest, u = b.universe, rows = b.series || [];
+  const share = v => v == null ? '–' : `${(v * 100).toFixed(0)}%`;
+  const signed = (v, d = 0) => v == null ? '–' : `${v > 0 ? '+' : ''}${fmt(v, d)}`;
+  const tile = (name, value, sub, tip) => `<div class="metric-card" title="${escapeHtml(tip)}"><span>${name}</span><strong>${value}</strong><small>${sub}</small></div>`;
+  const zweigTip = 'Zweig breadth thrust: the 10-session EMA of advancers / (advancers + decliners) rises from below 0.40 to above 0.615 within 10 sessions. Rare; historically discussed as a sign of broad buying.';
+  const tiles = [
+    tile('Advancers / decliners', `${fmt(l.advancers, 0)} / ${fmt(l.decliners, 0)}`, `${share(l.advancers_share)} of ${fmtCompact(l.change_known)} known`, 'Versus the previous close. Unknown is not counted as a decline.'),
+    tile('> 20-day SMA', share(l.pct_above_sma20), `short-term · n=${fmtCompact(l.eligible_sma20)}`, 'Share of closes above their own 20-session SMA.'),
+    tile('> 50-day SMA', share(l.pct_above_sma50), `${signed(l.pct_above_sma50_change_5 == null ? null : l.pct_above_sma50_change_5 * 100)} pts in 5 sessions`, 'Share of closes above their own 50-session SMA.'),
+    tile('> 200-day SMA', share(l.pct_above_sma200), `long-term · n=${fmtCompact(l.eligible_sma200)}`, 'Share of closes above their own 200-session SMA.'),
+    tile('52-wk highs / lows', l.new_52w_highs == null ? '–' : `${fmt(l.new_52w_highs, 0)} / ${fmt(l.new_52w_lows, 0)}`, `net ${signed(l.net_new_highs)} · closing basis`, 'Close above the highest / below the lowest of the prior 252 closes.'),
+    tile('High-low index', l.high_low_index == null ? '–' : `${fmt(l.high_low_index, 0)}%`, '10-session avg of highs / (highs + lows)', 'Above 50: more new highs than lows on average over 10 sessions.'),
+    tile('McClellan oscillator', signed(l.mcclellan, 1), l.mcclellan == null ? 'needs 39 sessions' : l.mcclellan >= 0 ? 'above zero: net advances improving' : 'below zero: net advances weakening', 'EMA19 − EMA39 of ratio-adjusted net advances, 1000 × (A − D) / (A + D).'),
+    tile('Zweig breadth EMA', l.zweig_ema == null ? '–' : fmt(l.zweig_ema, 3), l.zweig_thrust_last ? `thrust on ${escapeHtml(l.zweig_thrust_last)}` : `no thrust in ${rows.length} sessions`, zweigTip),
+    tile('±4% days', `${fmt(l.up_4pct, 0)} / ${fmt(l.down_4pct, 0)}`, `ratio 5d ${l.up_down_4pct_ratio_5d == null ? '–' : fmt(l.up_down_4pct_ratio_5d, 2)} · 10d ${l.up_down_4pct_ratio_10d == null ? '–' : fmt(l.up_down_4pct_ratio_10d, 2)}`, 'Stocks up / down at least 4% on the session; ratio = sum of ups / sum of downs (Stockbee-style momentum breadth).'),
+    tile('A/D line, 20 sessions', signed(l.ad_line_change_20), 'change of cumulative advancers − decliners', 'A falling A/D line while indexes hold up means fewer stocks carry the move.'),
+  ].join('');
+  const groups = b.groups || [];
+  const pctBar = v => v == null ? '–' : `<span class="pct-bar"><i data-width="${(v * 100).toFixed(1)}"></i></span>${(v * 100).toFixed(0)}%`;
+  const groupTable = groups.length ? `<section class="market-block"><h4>Breadth by sector <small>latest session · strongest participation first</small></h4>
+    <table class="market-table breadth-sectors"><thead><tr><th>Sector</th><th>Stocks</th><th>&gt; 50d</th><th>Δ 5d</th><th>&gt; 200d</th><th>Up today</th><th>52w H / L</th></tr></thead><tbody>
+    ${groups.map(g => `<tr><td>${escapeHtml(g.name)}</td><td>${fmt(g.members, 0)}</td><td>${pctBar(g.pct_above_sma50)}</td><td class="${deltaClass(g.pct_above_sma50_change_5)}">${g.pct_above_sma50_change_5 == null ? '–' : signed(g.pct_above_sma50_change_5 * 100)}</td><td>${pctBar(g.pct_above_sma200)}</td><td>${share(g.advancers_share)}</td><td>${fmt(g.new_52w_highs, 0)} / ${fmt(g.new_52w_lows, 0)}</td></tr>`).join('')}
+    </tbody></table></section>` : '';
+  const excluded = Object.entries(u).filter(([k]) => k.startsWith('excluded_')).map(([k, v]) => `${fmt(v, 0)} ${k.slice(9).replace(/_/g, ' ')}`);
+  const block = (title, body) => body ? `<section class="market-block"><h4>${title}</h4>${body}</section>` : '';
+  host.innerHTML = `<div class="breadth-head"><h3>Whole-market breadth <small>session ${escapeHtml(b.session)} · ${fmtCompact(u.measured)} US common stocks · ${rows.length} sessions</small></h3></div>
+    <div class="evidence-grid breadth-tiles">${tiles}</div>
+    <div class="market-grid">
+      ${block('% of stocks above their 20 / 50 / 200-day SMA', breadthLineChart(rows, [
+        { key: 'pct_above_sma20', name: '% above 20-day', short: '20d', cls: 's-c' },
+        { key: 'pct_above_sma50', name: '% above 50-day', short: '50d', cls: 's-a' },
+        { key: 'pct_above_sma200', name: '% above 200-day', short: '200d', cls: 's-b' }], { label: 'Share of stocks above their 20, 50 and 200-day averages' }))}
+      ${block('McClellan oscillator', breadthLineChart(rows.filter(r => r.mcclellan != null), [{ key: 'mcclellan', name: 'McClellan', short: 'McC', cls: 's-a' }], { percent: false, height: 150, label: 'McClellan oscillator' }))}
+      ${block('Net new 52-week highs (closing basis)', breadthBarChart(rows.filter(r => r.new_52w_highs != null), { up: 'new_52w_highs', down: 'new_52w_lows', net: true, label: 'Net new 52-week highs per session' }))}
+      ${block('Stocks up ≥ 4% vs down ≥ 4%', breadthBarChart(rows, { up: 'up_4pct', down: 'down_4pct', net: false, label: 'Daily count of stocks up and down at least 4 percent' }))}
+      ${block('Advance/decline line (cumulative)', breadthLineChart(rows, [{ key: 'ad_line', name: 'A/D line', short: 'A/D', cls: 's-a' }], { percent: false, height: 150, label: 'Cumulative advance/decline line' }))}
+      ${block('High-low index (10-session)', breadthLineChart(rows.filter(r => r.high_low_index != null).map(r => ({ ...r, hli: r.high_low_index / 100 })), [{ key: 'hli', name: 'High-low index', short: 'HLI', cls: 's-b' }], { height: 150, label: 'High-low index' }))}
+    </div>
+    ${groupTable}
+    <p class="near-miss-note">${escapeHtml(b.method.replace(/\.$/, ''))}. Indicators: McClellan oscillator (EMA19 − EMA39 of 1000·(A−D)/(A+D)), Zweig breadth thrust (10-session EMA of A/(A+D) from &lt; 0.40 to &gt; 0.615 within 10 sessions), high-low index (10-session mean of H/(H+L)). Universe: ${fmtCompact(u.requested)} requested, ${fmtCompact(u.measured)} measured${u.stale_excluded ? `, ${fmt(u.stale_excluded, 0)} without the latest close` : ''}${u.no_history ? `, ${fmt(u.no_history, 0)} without history` : ''}${excluded.length ? `, excluded: ${escapeHtml(excluded.join(', '))}` : ''}. Survivorship: ${escapeHtml(u.survivorship)}. Descriptive context, not a forecast or a signal.</p>`;
+  applyDataStyles(host);
+}
+
+function renderGroupRs() {
+  const g = state.groups || {};
+  const industries = g.industry?.status === 'ok' ? g.industry.groups : [];
+  const risers = [...industries].filter(x => x.rank_change_5 != null).sort((a, b) => b.rank_change_5 - a.rank_change_5 || a.rank).slice(0, 10);
+  return `<div class="market-grid">${groupRsTable('Sector RS ranking', g.sector, g.sector?.groups || [], 'sector')}${groupRsTable('Strongest industries (RS)', g.industry, industries.slice(0, 15), 'industry')}</div>
+    ${industries.length ? `<div class="market-grid">${groupRsTable('Industries rising fastest (5 sessions)', g.industry, risers, 'industry')}${groupRsTable('Weakest industries (RS)', g.industry, industries.slice(-10).reverse(), 'industry')}</div>` : ''}
+    ${g.industry?.status === 'ok' ? `<p class="near-miss-note">${escapeHtml(g.industry.method)}. ${escapeHtml(g.industry.leader_rule || '')}. Classification: ${escapeHtml(g.industry.classification)}. Descriptive, not a forecast.</p>` : ''}`;
+}
+
 function renderMarket() {
   const m = state.market;
   if (!m) return;
@@ -1174,6 +1412,7 @@ function renderMarket() {
       <ul>${regime.reasons.map(reason => `<li>${escapeHtml(reason)}</li>`).join('')}</ul></div>
       ${breadth ? `<div class="breadth-summary"><strong>${breadth.advancers.toLocaleString()} ▲ / ${breadth.decliners.toLocaleString()} ▼</strong>${breadthBar}<small>${breadth.count.toLocaleString()} US stocks · median ${fmtPercent(breadth.median_change)} · ${breadth.up_5pct} up ≥5% · ${breadth.down_5pct} down ≥5% · Nasdaq delayed</small></div>` : ''}
     </section>
+    ${renderBreadthPanel()}
     <section class="index-strip">${indexes.map(i => `<article><span>${escapeHtml(i.symbol)}</span><strong>${fmtPrice(i.last)}</strong><small>1D ${pct(i.return_1, 2)} · 20D ${pct(i.return_20)}</small><small>${trendMarks(i)}</small></article>`).join('')}</section>
     <div class="market-grid">
       <section class="market-block"><h4>Sector rotation vs SPY <small title="${escapeHtml(m.rrg_method)}">weekly · 8-week trails</small></h4>${rrgSvg(m.sectors)}<p class="near-miss-note">Click a sector to filter the results. ${escapeHtml(m.rrg_method)}. Independent construction, not the JdK RRG formula.</p></section>
@@ -1181,6 +1420,7 @@ function renderMarket() {
         ${m.sectors.map(s => `<tr data-etf="${escapeHtml(s.symbol)}" class="clickable"><td><strong>${escapeHtml(s.symbol)}</strong></td><td>${escapeHtml(s.name)}</td><td>${pct(s.return_1, 2)}</td><td>${pct(s.return_5)}</td><td>${pct(s.return_20)}</td><td>${pct(s.excess_20)}</td><td>${pct(s.return_63)}</td><td>${trendMarks(s)}</td><td><span class="quadrant ${escapeHtml(s.quadrant || '')}">${escapeHtml(QUADRANT_LABEL[s.quadrant] || '-')}</span></td><td>${sectorToday.get(s.symbol) ? `${fmt(sectorToday.get(s.symbol).advancers_pct * 100, 0)}%` : '-'}</td></tr>`).join('')}
       </tbody></table></section>
     </div>
+    ${renderGroupRs()}
     ${m.industries ? `<div class="market-grid">${industriesTable('Leading industries today', m.industries.leaders)}${industriesTable('Lagging industries today', m.industries.laggards)}</div>` : ''}
     <p class="near-miss-note">Updated ${new Date(m.as_of).toLocaleTimeString()} · built in ${fmt(m.build_ms, 0)} ms${m.missing.length ? ` · missing ${escapeHtml(m.missing.join(', '))}` : ''}${m.snapshot_error ? ` · breadth unavailable: ${escapeHtml(m.snapshot_error)}` : ''}</p>`;
   applyDataStyles($('marketContent'));
@@ -1222,7 +1462,7 @@ function renderContext(row) {
 
 
 // ------------------------------------------------------- watch & alerts
-const COLUMNS = [['tf', 'Timeframe'], ['rs', 'RS'], ['rsd', 'RS Δ5'], ['spark', '30-bar trend'], ['price', 'Price'], ['last', 'Last'], ['change', 'Change'], ['rvol', 'RVOL'], ['dvol', '$ Volume'], ['avgvol', 'Avg Vol 20'], ['evidence', 'Evidence'], ['data', 'Data'], ['bar', 'Bar (ET)']];
+const COLUMNS = [['tf', 'Timeframe'], ['rs', 'RS'], ['rsm', 'RS Mkt'], ['rsd', 'RS Δ5'], ['spark', '30-bar trend'], ['price', 'Price'], ['last', 'Last'], ['change', 'Change'], ['rvol', 'RVOL'], ['dvol', '$ Volume'], ['avgvol', 'Avg Vol 20'], ['evidence', 'Evidence'], ['data', 'Data'], ['bar', 'Bar (ET)']];
 const HIDDEN_COLS_KEY = 'market-radar-hidden-columns';
 
 function hiddenColumns() {
@@ -1313,7 +1553,38 @@ function syncWatchButton() {
   $('watchToggle').title = inDefault ? `Remove ${symbol} from Default watchlist` : `Add ${symbol || ''} to Default watchlist`;
 }
 
-const HOT_LIST_CATEGORY_LABEL = { price: 'Price', gap: 'Gaps', activity: 'Activity', volatility: 'Volatility', levels: 'Levels', leadership: 'Relative strength' };
+const HOT_LIST_DESCRIPTIONS = {
+  unusual_volume: "today's volume at least 2× the average daily volume (average ≥ 100K)",
+  unusual_volume_up: 'volume at least 2× average on an up day',
+  rs_leaders_near_high: 'RS rating ≥ 80 and within 5% of the 52-week high',
+  rs_rating_leaders: 'highest balanced 1-99 RS rating across the whole market',
+  near_52w_high: 'within 2% of the 52-week high',
+  new_hod: 'trading at the high of the day', new_lod: 'trading at the low of the day',
+  volume_pace_leaders: "volume at least 2× what an average day has traded by this time of the session (estimated pace)",
+  intraday_trend_up: 'trend-day score ≥ 60: up from the open, near the high of day, volume ahead of pace, RS leader, above the 50/200-day',
+  intraday_trend_down: 'trend-day score ≥ 60 on the short side: down from the open, near the low of day, volume ahead of pace, RS laggard',
+  gap_and_go: 'gapped up ≥ 2% and still holds ≥ 75% of the gap, above the open, upper half of the range',
+  gap_fade: 'gapped up ≥ 2% and gave back more than 75% of the gap',
+  gap_down_reclaim: 'gapped down ≥ 2% and now trades above the open, upper half of the range',
+  closing_at_highs: 'up ≥ 2%, in the top 10% of the day range, volume pace ≥ 1.5×',
+};
+const TREND_COMPONENT_LABEL = { from_open: 'Move from the open (3% = full)', range_position: 'Position in the day range', volume_pace: 'Volume pace (3× = full)', change: 'Change vs previous close (5% = full)', rs_rating: 'RS rating (90 = full; 10 for the short side)', daily_trend: 'Daily trend vs 50/200-day' };
+const HOT_LIST_CATEGORY_LABEL = { intraday_trend: 'Intraday trend', price: 'Price', gap: 'Gaps', activity: 'Activity', volatility: 'Volatility', levels: 'Levels', leadership: 'Relative strength' };
+// The intraday trend-following setups the hot grid can scan its own list with.
+const INTRADAY_TREND_SETUPS = ['vwap_trend_day', 'intraday_trend_pullback', 'hod_flag_break', 'opening_range_breakout', 'vwap_reclaim'];
+
+function scoreChip(value) {
+  if (value == null || !Number.isFinite(Number(value))) return '<span class="muted-value">-</span>';
+  const v = Number(value);
+  return `<span class="score-chip ${v >= 75 ? 'hi' : v >= 60 ? 'mid' : 'lo'}">${v.toFixed(0)}</span>`;
+}
+function rangePosition(value) {
+  if (value == null) return '<span class="muted-value">-</span>';
+  return `<span class="pct-bar range-pos" title="0% = low of day, 100% = high of day"><i data-width="${(Number(value) * 100).toFixed(1)}"></i></span>${(Number(value) * 100).toFixed(0)}%`;
+}
+function paceCell(value) {
+  return value == null ? '<span class="muted-value">-</span>' : `<span class="${value >= 2 ? 'number-positive' : ''}">${fmt(value, 2)}×</span>`;
+}
 
 // FeatureSnapshot reports its *_pct fields in percent POINTS (change_pct 374.13 = +374.13%),
 // whereas scan rows carry fractions and fmtPercent/pct multiply by 100. Formatting a
@@ -1331,7 +1602,8 @@ const HOT_LIST_FIELD_LABEL = {
   distance_hod_pct: 'From HOD', distance_lod_pct: 'From LOD', dist_52w_high_pct: 'From 52w high',
   dist_52w_low_pct: 'From 52w low', rs_market: 'RS mkt', rs_sector: 'RS sector',
   rs_industry: 'RS industry', tod_rvol: 'TOD RVOL', rs_52w_rank: 'RS 52W', rs_52w_sector_rank: 'Sector RS 52W',
-  rs_52w_industry_rank: 'Industry RS 52W', return_52w_pct: '52W return',
+  rs_52w_industry_rank: 'Industry RS 52W', return_52w_pct: '52W return', rel_volume: 'Rel vol', rs_rating_market: 'RS rating',
+  trend_up_score: 'Trend ↑', trend_down_score: 'Trend ↓', rvol_pace: 'Vol pace', gap_held_pct: 'Gap held', range_position: 'Range pos',
 };
 
 // How to format each list's ranking column, keyed by the field it ranks on.
@@ -1342,18 +1614,272 @@ const HOT_LIST_VALUE_FORMAT = {
   change_dollar: v => fmtPrice(v), volume: v => fmtCompact(v), dollar_volume: v => `$${fmtCompact(v)}`,
   rs_market: v => fmt(v, 1), rs_sector: v => fmt(v, 1), rs_industry: v => fmt(v, 1), tod_rvol: v => fmt(v, 2),
   rs_52w_rank: v => fmt(v, 0), rs_52w_sector_rank: v => fmt(v, 0), rs_52w_industry_rank: v => fmt(v, 0), return_52w_pct: pctPoints,
+  trend_up_score: scoreChip, trend_down_score: scoreChip, rvol_pace: paceCell, range_position: rangePosition,
+  gap_held_pct: v => `${fmt(v, 0)}%`, rel_volume: v => `${fmt(v, 2)}×`,
 };
 
+// --------------------------------------------------- hot lists (grid + overview)
+// Hot lists are a second SOURCE for the Radar Grid: the same table area, the same chart
+// on the right. Clicking (or arrowing onto) a row charts it; before, a hot-list symbol
+// only filtered the scan results -- which usually did not contain it, so nothing showed.
+const HOT_GRID_COLUMNS = [
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'last', label: 'Last', format: v => fmtPrice(v) },
+  { key: 'change_pct', label: 'Change', format: v => pctPoints(v) },
+  { key: 'from_open_pct', label: 'From open', title: 'Last price vs today\'s open', format: v => pctPoints(v) },
+  { key: 'gap_pct', label: 'Gap', format: v => pctPoints(v) },
+  { key: 'trend_up_score', label: 'Trend', title: 'Trend-day score 0-100 (up side; the down lists show the down score). A priori weights, descriptive -- not a forecast', format: scoreChip },
+  { key: 'range_position', label: 'Range pos', title: 'Where the last price sits in today\'s range: 0% = low of day, 100% = high of day', format: rangePosition },
+  { key: 'rvol_pace', label: 'Vol pace', title: "Today's volume / what an average day has traded by this time of the session (generic U-shaped intraday profile, an estimate)", format: paceCell },
+  { key: 'rel_volume', label: 'Rel vol', title: "Today's volume / average daily volume (partial day while open, so it understates)", format: v => `<span class="${v >= 2 ? 'number-positive' : ''}">${fmt(v, 2)}×</span>` },
+  { key: 'dollar_volume', label: '$ Volume', format: v => `$${fmtCompact(v)}` },
+  { key: 'market_cap', label: 'Mkt cap', format: v => fmtCompact(v) },
+  { key: 'rs_rating_market', label: 'RS Mkt', title: 'Balanced 1-99 RS rating vs the whole market (1-12 months)', format: v => `<strong class="${v >= 80 ? 'number-positive' : ''}">${fmt(v, 0)}</strong>` },
+  { key: 'rs_market', label: 'RS 20D', title: '20-session return minus SPY, percent points', format: v => pctPoints(v, 1) },
+  { key: 'dist_52w_high_pct', label: 'vs 52W high', format: v => pctPoints(v, 1) },
+  { key: 'industry_rank', label: 'Ind. rank', title: "Industry's RS rank (1 = strongest)", format: (v, row) => `${v}<small class="muted-value">/${row.industry_count}</small>` },
+  { key: 'industry', label: 'Industry', format: (v, row) => `<span class="hot-industry" title="${escapeHtml(`${row.sector || ''} · ${v || ''}`)}">${escapeHtml(v || '')}</span>` },
+];
+
+function hotFilterQuery() {
+  const params = new URLSearchParams({
+    min_price: String(Number($('hotGridMinPrice').value || 0)),
+    min_dollar_volume: $('hotGridMinDollar').value || '0',
+    instruments: $('hotGridDerivatives').checked ? 'all' : 'shares',
+  });
+  return params.toString();
+}
+
 async function loadHotLists() {
-  const minPrice = Number($('hotListMinPrice').value || 0);
-  const limit = Number($('hotListLimit').value || 20);
+  const limit = Number($('hotListLimit').value || 10);
   try {
-    state.hotLists = await api(`/api/hotlists?min_price=${encodeURIComponent(minPrice)}&limit=${limit}`, { timeout: 30000 });
+    state.hotLists = await api(`/api/hotlists?limit=${limit}&${hotFilterQuery()}`, { timeout: 30000 });
     state.hotListLimit = limit;
+    renderHotListOptions();
     renderHotLists();
   } catch (error) {
     $('hotListsContent').innerHTML = `<div class="empty-inline">Hot lists unavailable: ${escapeHtml(error.message)}</div>`;
   }
+}
+
+function renderHotListOptions() {
+  const lists = Object.entries(state.hotLists?.lists || {});
+  const select = $('hotGridList');
+  if (!lists.length) { select.innerHTML = '<option value="">No snapshot yet</option>'; return; }
+  const chosen = state.hotGrid?.listId || select.value || 'top_pct_gainers';
+  const groups = new Map();
+  lists.forEach(([id, r]) => {
+    const category = HOT_LIST_CATEGORY_LABEL[r.category] || 'Other';
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(`<option value="${escapeHtml(id)}"${r.status !== 'ok' ? ' disabled' : ''}>${escapeHtml(r.display_name || id)}${r.status === 'ok' ? ` (${fmtCompact(r.eligible_count)})` : ' · unavailable'}</option>`);
+  });
+  select.innerHTML = [...groups.entries()].map(([label, options]) => `<optgroup label="${escapeHtml(label)}">${options.join('')}</optgroup>`).join('');
+  select.value = lists.some(([id, r]) => id === chosen && r.status === 'ok') ? chosen : (lists.find(([, r]) => r.status === 'ok')?.[0] || '');
+}
+
+function setGridSource(source) {
+  state.gridSource = source;
+  document.querySelectorAll('#gridSource button').forEach(b => { const on = b.dataset.source === source; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+  const hot = source === 'hot';
+  $('hotGridBar').classList.toggle('hidden', !hot);
+  $('hotGridDesc').classList.toggle('hidden', !hot);
+  $('hotTable').classList.toggle('hidden', !hot);
+  $('radarTable').classList.toggle('hidden', hot);
+  ['liveQuotes', 'columnChooser'].forEach(id => $(id).classList.toggle('hidden', hot));
+  $('rowSearch').placeholder = hot ? 'Filter symbol, name or industry' : 'Filter symbol or setup';
+  if (hot) {
+    if (!state.hotLists) loadHotLists().then(() => loadHotGrid());
+    else if (!state.hotGrid?.data) loadHotGrid();
+    else renderHotGrid();
+  } else {
+    renderRows();
+  }
+}
+
+async function loadHotGrid() {
+  const listId = $('hotGridList').value;
+  if (!listId) {
+    $('hotRows').innerHTML = `<tr><td colspan="${HOT_GRID_COLUMNS.length + 2}" class="empty-state"><div class="empty-visual">HL</div><strong>No feature snapshot yet</strong><span>Run a full-market scan (US Listed Market, Auto or Two-stage). Hot lists rank the whole market from that snapshot without extra provider calls.</span></td></tr>`;
+    $('hotGridMeta').textContent = '';
+    return;
+  }
+  const limit = $('hotGridLimit').value || '100';
+  const requestId = (state.hotGridRequest = (state.hotGridRequest || 0) + 1);
+  $('hotGridMeta').textContent = 'Loading…';
+  try {
+    const data = await api(`/api/hotlists/${encodeURIComponent(listId)}?limit=${limit}&${hotFilterQuery()}`, { timeout: 30000 });
+    if (requestId !== state.hotGridRequest) return;
+    state.hotGrid = { listId, data, sort: state.hotGrid?.listId === listId ? state.hotGrid.sort : null };
+    renderHotGrid();
+  } catch (error) {
+    $('hotGridMeta').textContent = '';
+    $('hotRows').innerHTML = `<tr><td colspan="${HOT_GRID_COLUMNS.length + 2}" class="empty-inline">Hot list unavailable: ${escapeHtml(error.message)}</td></tr>`;
+  }
+}
+
+function hotGridRows() {
+  const data = state.hotGrid?.data;
+  if (!data) return [];
+  const needle = (state.gridSource === 'hot' ? $('rowSearch').value : '').trim().toLowerCase();
+  let rows = data.rows.map((row, index) => ({ ...row, _rank: index + 1 }));
+  if (needle) rows = rows.filter(r => [r.symbol, r.name, r.industry, r.sector].some(v => String(v || '').toLowerCase().includes(needle)));
+  const sort = state.hotGrid.sort;
+  if (sort) {
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      const x = a[sort.key], y = b[sort.key];
+      if (x == null && y == null) return a._rank - b._rank;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir || a._rank - b._rank;
+    });
+  }
+  return rows;
+}
+
+function hotRowAsResult(row, data) {
+  return {
+    symbol: row.symbol, timeframe: '1d', provider: state.status?.mode === 'demo' ? 'demo' : 'auto',
+    matched_setup_name: data.display_name || data.id, matched_setup_category: 'Hot list', matched_setup_version: 'snapshot',
+    setup_side: 'neutral', setup_quality: null, decision_ts: data.generated_at, evidence: {},
+    sector: row.sector, industry: row.industry, price: row.last, hot_list: data.id, hot_row: row,
+    explanation: `Ranked by ${HOT_LIST_FIELD_LABEL[data.ranking_field] || data.ranking_field} in the ${data.display_name} list of snapshot ${data.snapshot_id}.`,
+  };
+}
+
+function renderHotGrid() {
+  const data = state.hotGrid?.data;
+  if (!data) return;
+  const field = data.ranking_field;
+  const valueFormat = HOT_LIST_VALUE_FORMAT[field] || (v => fmt(v, 2));
+  const baseColumns = field === 'trend_down_score'
+    ? HOT_GRID_COLUMNS.map(c => c.key === 'trend_up_score' ? { ...c, key: 'trend_down_score', label: 'Trend ↓' } : c)
+    : HOT_GRID_COLUMNS;
+  const inColumns = baseColumns.some(c => c.key === field);
+  const columns = [{ key: '_rank', label: '#' }, ...baseColumns.slice(0, 1),
+    ...(inColumns ? [] : [{ key: field, label: HOT_LIST_FIELD_LABEL[field] || titleCase(field), format: v => valueFormat(v), ranking: true }]),
+    ...baseColumns.slice(1).map(c => c.key === field ? { ...c, ranking: true } : c)];
+  const sort = state.hotGrid.sort;
+  $('hotHead').innerHTML = `<tr>${columns.map(c => `<th data-hot-sort="${escapeHtml(c.key)}" class="${c.ranking ? 'ranking-col' : ''}${c.key === '_rank' ? ' rank-column' : ''}${c.key === 'symbol' ? ' sticky-symbol' : ''}" title="${escapeHtml(c.title || (c.ranking ? 'The field this list ranks on' : 'Sort'))}">${escapeHtml(c.label)}${sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>`;
+  const rows = hotGridRows();
+  const desc = HOT_LIST_DESCRIPTIONS[data.id];
+  $('hotGridDesc').textContent = `${data.display_name}: ${desc || `ranked by ${HOT_LIST_FIELD_LABEL[field] || field}`}. Descriptive ranking of the latest snapshot, not a signal.`;
+  const filter = data.tradability_filter || {};
+  const progress = data.session_progress || {};
+  const sessionText = progress.session === 'regular' ? ` · session ${fmt(progress.elapsed_pct, 0)}% elapsed` : progress.session ? ' · completed session' : '';
+  $('hotGridMeta').textContent = `${fmt(rows.length, 0)} shown · ${fmtCompact(data.eligible_count)} eligible · snapshot ${String(data.generated_at).slice(11, 16)} UTC${sessionText} · ≥ $${fmt(filter.min_price, 2)}${filter.min_dollar_volume ? ` · ≥ $${fmtCompact(filter.min_dollar_volume)} vol` : ''}${filter.include_derivatives ? ' · incl. warrants/units' : ''}`;
+  $('tableRange').textContent = `${fmt(rows.length, 0)} rows`;
+  $('pageLabel').textContent = 'Page 1 / 1';
+  $('prevPage').disabled = true;
+  $('nextPage').disabled = true;
+  if (!rows.length) {
+    $('hotRows').innerHTML = `<tr><td colspan="${columns.length}" class="empty-state"><div class="empty-visual">0</div><strong>No rows cleared the filters</strong><span>Lower the minimum price or dollar volume, or clear the text filter.</span></td></tr>`;
+    return;
+  }
+  $('hotRows').innerHTML = rows.map(row => {
+    const key = `${row.symbol}|1d`;
+    const cells = columns.map(c => {
+      if (c.key === '_rank') return `<td class="rank-column">${row._rank}</td>`;
+      if (c.key === 'symbol') return `<td class="sticky-symbol"><div class="symbol-cell"><strong>${escapeHtml(row.symbol)}</strong>${row.name ? `<small class="hot-name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</small>` : ''}</div></td>`;
+      const value = row[c.key];
+      return `<td class="${c.ranking ? 'ranking-col' : ''}">${value == null ? '<span class="muted-value">-</span>' : c.format ? c.format(value, row) : escapeHtml(String(value))}</td>`;
+    }).join('');
+    return `<tr tabindex="0" data-symbol="${escapeHtml(row.symbol)}" data-row-key="${escapeHtml(key)}" aria-selected="${state.selectedRowKey === key ? 'true' : 'false'}">${cells}</tr>`;
+  }).join('');
+  applyDataStyles($('hotRows'));
+}
+
+function selectHotRow(tr) {
+  const rows = hotGridRows();
+  const row = rows.find(r => r.symbol === tr.dataset.symbol);
+  if (!row) return;
+  selectRow(hotRowAsResult(row, state.hotGrid.data));
+  if (state.activeTab !== 'chart') switchAnalysisTab('chart');
+}
+
+function bindHotGrid() {
+  document.querySelectorAll('#gridSource button').forEach(b => b.addEventListener('click', () => setGridSource(b.dataset.source)));
+  $('hotGridList').addEventListener('change', () => { state.hotGrid = { ...(state.hotGrid || {}), listId: $('hotGridList').value, data: null, sort: null }; loadHotGrid(); });
+  ['hotGridMinPrice', 'hotGridMinDollar', 'hotGridLimit', 'hotGridDerivatives'].forEach(id => $(id).addEventListener('change', () => { loadHotGrid(); loadHotLists(); }));
+  $('hotGridRefresh').addEventListener('click', () => { loadHotLists().then(loadHotGrid); });
+  $('hotGridScan').addEventListener('click', scanHotListIntraday);
+  $('hotHead').addEventListener('click', event => {
+    const th = event.target.closest('[data-hot-sort]');
+    if (!th || !state.hotGrid) return;
+    const key = th.dataset.hotSort;
+    const current = state.hotGrid.sort;
+    state.hotGrid.sort = key === '_rank' ? null : { key, dir: current?.key === key && current.dir === 'desc' ? 'asc' : 'desc' };
+    renderHotGrid();
+  });
+  $('hotRows').addEventListener('click', event => { const tr = event.target.closest('tr[data-symbol]'); if (tr) selectHotRow(tr); });
+  $('hotRows').addEventListener('keydown', event => {
+    const tr = event.target.closest('tr[data-symbol]');
+    if (!tr) return;
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectHotRow(tr); return; }
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'ArrowDown' ? tr.nextElementSibling : tr.previousElementSibling;
+    if (next?.dataset.symbol) { next.focus(); selectHotRow(next); }  // the chart follows the cursor
+  });
+  $('rowSearch').addEventListener('input', () => { if (state.gridSource === 'hot') renderHotGrid(); });
+}
+
+// Runs the intraday trend-following setups on 5m/15m candles over exactly the symbols the
+// hot grid is showing (after its filters), then switches the grid to those scan results.
+function scanHotListIntraday() {
+  const rows = hotGridRows();
+  if (!rows.length) { toast('No rows in this list to scan'); return; }
+  const symbols = rows.slice(0, 250).map(r => r.symbol);
+  const timeframe = $('hotGridScanTf').value || '5m';
+  const request = {
+    setup_ids: INTRADAY_TREND_SETUPS.filter(id => state.setupMap.has(id)),
+    timeframe, universe_id: 'us_all', provider: $('provider').value || 'auto', scan_mode: 'direct',
+    result_limit: Math.min(1000, symbols.length), max_candidates: Math.min(1000, symbols.length), sort_by: 'setup_quality',
+    universe: { universe_id: 'us_all', symbols },
+  };
+  if (!request.setup_ids.length) { toast('Intraday setups are not available on this backend'); return; }
+  setGridSource('scan');
+  banner(`Scanning the ${symbols.length} symbols of "${state.hotGrid?.data?.display_name || 'hot list'}" with intraday trend setups on ${timeframe} candles.`, 'neutral');
+  runScan({ request });
+}
+
+function openHotListInGrid(listId, symbol) {
+  if ($('hotGridList').querySelector(`option[value="${CSS.escape(listId)}"]`)) $('hotGridList').value = listId;
+  state.hotGrid = { listId, data: null, sort: null };
+  setGridSource('hot');
+  loadHotGrid().then(() => {
+    if (!symbol) return;
+    const tr = $('hotRows').querySelector(`tr[data-symbol="${CSS.escape(symbol)}"]`);
+    if (tr) { tr.scrollIntoView({ block: 'nearest' }); selectHotRow(tr); }
+  });
+}
+
+function renderHotEvidence(row) {
+  const r = row.hot_row;
+  const card = (label, value) => `<div class="metric-card"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`;
+  const cards = [
+    card('Last', fmtPrice(r.last)), card('Change', pctPoints(r.change_pct)), card('Gap', pctPoints(r.gap_pct)),
+    card('Rel volume', r.rel_volume == null ? '-' : `${fmt(r.rel_volume, 2)}×`), card('$ Volume', r.dollar_volume == null ? '-' : `$${fmtCompact(r.dollar_volume)}`),
+    card('Avg volume', fmtCompact(r.avg_volume)), card('Market cap', fmtCompact(r.market_cap)),
+    card('RS rating (market)', r.rs_rating_market == null ? '-' : fmt(r.rs_rating_market, 0)), card('RS 20D vs SPY', pctPoints(r.rs_market, 1)),
+    card('vs 52W high', pctPoints(r.dist_52w_high_pct, 1)), card('Industry rank', r.industry_rank == null ? '-' : `${r.industry_rank} / ${r.industry_count}`),
+    card('From open', pctPoints(r.from_open_pct)), card('Range position', rangePosition(r.range_position)),
+    card('Volume pace', paceCell(r.rvol_pace)), card('Gap held', r.gap_held_pct == null ? '-' : `${fmt(r.gap_held_pct, 0)}%`),
+    card('Trend score ↑', scoreChip(r.trend_up_score)), card('Trend score ↓', scoreChip(r.trend_down_score)),
+    card('Daily trend', escapeHtml(r.trend_state || '-')), card('Session elapsed', r.session_elapsed_pct == null ? '-' : `${fmt(r.session_elapsed_pct, 0)}%`),
+    card('Data tier', escapeHtml(r.feature_tier || '-')),
+  ].join('');
+  const weights = state.hotGrid?.data?.trend_score_weights || {};
+  const side = (r.trend_down_score ?? -1) > (r.trend_up_score ?? -1) ? 'down' : 'up';
+  const parts = r.trend_components?.[side];
+  const breakdown = parts ? `<section class="market-block"><h4>Trend-day score ${side === 'up' ? '↑' : '↓'} breakdown <small>a priori weights; unknown parts carry no weight; descriptive, not a forecast</small></h4>
+    <table class="market-table compact"><thead><tr><th>Component</th><th>Weight</th><th>Credit</th><th>Points</th></tr></thead><tbody>
+    ${Object.entries(parts).map(([key, credit]) => `<tr><td>${escapeHtml(TREND_COMPONENT_LABEL[key] || key)}</td><td>${weights[key] ?? '-'}</td><td>${credit == null ? '<span class="muted-value">unknown</span>' : `<span class="pct-bar"><i data-width="${(credit * 100).toFixed(1)}"></i></span>${(credit * 100).toFixed(0)}%`}</td><td>${credit == null || weights[key] == null ? '-' : fmt(credit * weights[key], 1)}</td></tr>`).join('')}
+    </tbody></table></section>` : '';
+  $('evidenceContent').innerHTML = `<div class="evidence-hero"><div><span class="eyebrow">Hot list · ${escapeHtml(row.matched_setup_name)}</span><h3>${escapeHtml(row.symbol)}${r.name ? ` · ${escapeHtml(r.name)}` : ''}</h3><p>${escapeHtml(row.explanation)} ${escapeHtml(r.sector || '')}${r.industry ? ` · ${escapeHtml(r.industry)}` : ''}</p></div></div>
+    <div id="contextContent" class="context-block"></div><div class="evidence-grid">${cards}</div>${breakdown}`;
+  applyDataStyles($('evidenceContent'));
+  renderContext(row);
 }
 
 function renderHotLists() {
@@ -1363,7 +1889,7 @@ function renderHotLists() {
     host.innerHTML = '<div class="empty-inline">No feature snapshot published yet. Run a full-market (two-stage) scan and the ranked lists appear here.</div>';
     return;
   }
-  const limit = state.hotListLimit || 20;
+  const limit = state.hotListLimit || 10;
   const entries = Object.entries(data.lists || {});
   const available = entries.filter(([, r]) => r.status === 'ok');
   const unavailable = entries.filter(([, r]) => r.status !== 'ok');
@@ -1378,10 +1904,10 @@ function renderHotLists() {
       const field = result.ranking_field;
       const format = HOT_LIST_VALUE_FORMAT[field] || (v => fmt(v, 2));
       const rows = result.rows.slice(0, limit);
-      return `<section class="market-block hot-list-block"><h4>${escapeHtml(result.display_name || id)} <small>${result.eligible_count.toLocaleString()} eligible</small></h4>
-        <table class="market-table compact"><thead><tr><th>#</th><th>Symbol</th><th>Last</th><th>${escapeHtml(HOT_LIST_FIELD_LABEL[field] || field || 'Value')}</th></tr></thead><tbody>
-        ${rows.map((row, index) => `<tr><td class="muted-value">${index + 1}</td><td><button class="link-button" data-symbol-filter="${escapeHtml(row.symbol)}">${escapeHtml(row.symbol)}</button></td><td>${fmtPrice(row.last)}</td><td>${row[field] == null ? '-' : format(row[field])}</td></tr>`).join('')
-          || '<tr><td colspan="4" class="muted-value">No rows cleared the filters.</td></tr>'}
+      return `<section class="market-block hot-list-block"><h4><button class="link-button" data-open-list="${escapeHtml(id)}" title="Open the full list in the grid">${escapeHtml(result.display_name || id)} ›</button> <small>${result.eligible_count.toLocaleString()} eligible</small></h4>
+        <table class="market-table compact"><thead><tr><th>#</th><th>Symbol</th><th>Last</th><th>${escapeHtml(HOT_LIST_FIELD_LABEL[field] || field || 'Value')}</th><th>Rel vol</th></tr></thead><tbody>
+        ${rows.map((row, index) => `<tr><td class="muted-value">${index + 1}</td><td><button class="link-button" data-open-list="${escapeHtml(id)}" data-open-symbol="${escapeHtml(row.symbol)}">${escapeHtml(row.symbol)}</button></td><td>${fmtPrice(row.last)}</td><td>${row[field] == null ? '-' : format(row[field])}</td><td>${row.rel_volume == null ? '-' : `${fmt(row.rel_volume, 1)}×`}</td></tr>`).join('')
+          || '<tr><td colspan="5" class="muted-value">No rows cleared the filters.</td></tr>'}
         </tbody></table></section>`;
     }).join('')}</div>`).join('');
   // Unavailable lists stay visible with the reason: a capability-gated list is NO DATA,
@@ -1389,7 +1915,7 @@ function renderHotLists() {
   const unavailableHtml = unavailable.length ? `<h3 class="hot-list-category">Unavailable on this snapshot</h3>
     <div class="hot-list-unavailable">${unavailable.map(([id, result]) => `<span class="dq-badge warn" title="Needs ${escapeHtml((result.missing_capabilities || []).join(', '))}">${escapeHtml(result.display_name || id)} · needs ${escapeHtml((result.missing_capabilities || []).join(', ') || 'unavailable data')}</span>`).join(' ')}</div>` : '';
   const filter = data.tradability_filter || {};
-  host.innerHTML = `<div class="hot-list-meta">Snapshot ${escapeHtml(String(data.snapshot_id))} · ${escapeHtml(String(data.generated_at).slice(0, 16).replace('T', ' '))} UTC · min price $${fmt(filter.min_price, 2)}${filter.min_dollar_volume ? ` · min $vol ${fmtCompact(filter.min_dollar_volume)}` : ''} · ${available.length} of ${entries.length} lists available</div>${blocks}${unavailableHtml}`;
+  host.innerHTML = `<div class="hot-list-meta">Snapshot ${escapeHtml(String(data.snapshot_id))} · ${escapeHtml(String(data.generated_at).slice(0, 16).replace('T', ' '))} UTC · min price $${fmt(filter.min_price, 2)}${filter.min_dollar_volume ? ` · min $vol ${fmtCompact(filter.min_dollar_volume)}` : ''}${filter.include_derivatives ? ' · warrants/units included' : ' · warrants/units hidden'} · ${available.length} of ${entries.length} lists available</div>${blocks}${unavailableHtml}`;
 }
 
 function renderWatch() {
@@ -1646,7 +2172,7 @@ function formatEvidenceValue(value, key = '') {
 }
 
 function openWorkstation(row = state.selectedRow) {
-  if (!row || !state.result) return;
+  if (!row || (!state.result && !row.hot_list)) return;
   $('workstationTitle').textContent = `${row.symbol} · ${row.matched_setup_name}`;
   const cards = Object.entries(row.evidence || {}).filter(([, value]) => typeof value !== 'boolean').map(([keyName, value]) => `<div class="metric-card"><span>${escapeHtml(titleCase(keyName))}</span><strong>${escapeHtml(formatEvidenceValue(value, keyName))}</strong></div>`).join('');
   $('workstationBody').innerHTML = `<section class="workstation-chart"><div class="chart-wrap" id="workstationChart"><div id="workstationTooltip" class="chart-tooltip hidden"></div></div></section><aside class="workstation-detail"><span class="eyebrow">${escapeHtml(row.matched_setup_category)} · ${escapeHtml(row.setup_side)}</span><h3>${escapeHtml(row.symbol)} · Score ${fmt(row.setup_quality, 1)}</h3><p>${escapeHtml(row.explanation)}</p>${ruleList(row.evidence)}<div class="evidence-grid">${cards}</div><div class="deck-actions"><button class="ghost-button" id="workstationExport">Save chart PNG</button></div></aside>`;
@@ -1664,7 +2190,8 @@ function switchAnalysisTab(tab) {
     button.classList.toggle('active', active); button.setAttribute('aria-selected', String(active));
   });
   state.activeTab = tab;
-  ['chart', 'market', 'hotLists', 'watch', 'evidence', 'nearMiss', 'diagnostics'].forEach(name => $(`${name}Tab`).classList.toggle('active', name === tab));
+  ['chart', 'market', 'breadth', 'hotLists', 'watch', 'evidence', 'nearMiss', 'diagnostics'].forEach(name => $(`${name}Tab`).classList.toggle('active', name === tab));
+  if (tab === 'breadth') { if (state.breadth) renderBreadthTab(); else loadGroups(); }
   if (tab === 'chart') requestAnimationFrame(() => state.chart?.instance.render());
   if (tab === 'market' && !state.market) loadMarket();
   if (tab === 'hotLists' && !state.hotLists) loadHotLists();
@@ -1679,7 +2206,7 @@ function buildCommands() {
     { label: 'Open Contraction preset', detail: 'Squeeze', action: () => applyPreset('contraction') },
     { label: 'Open VSA preset', detail: 'Spring', action: () => applyPreset('vsa') },
     { label: 'Open Base Patterns preset', detail: 'VCP', action: () => applyPreset('bases') },
-    { label: 'Open RS Leaders preset', detail: 'rs_rating >= 80', action: () => applyPreset('rsLeaders') },
+    { label: 'Open RS Leaders preset', detail: 'whole-market RS rating >= 80', action: () => applyPreset('rsLeaders') },
     { label: 'Show near misses', detail: 'Failed rules', action: () => switchAnalysisTab('nearMiss') },
     { label: 'Show market, sectors and industries', detail: 'Regime · RRG', action: () => switchAnalysisTab('market') },
     { label: 'Show watchlists and alerts', detail: 'Watch', action: () => switchAnalysisTab('watch') },
@@ -1737,19 +2264,19 @@ function bindEvents() {
   $('autoRescan').addEventListener('change', scheduleLiveGrid);
   bindChartControls();
   $('marketContent').addEventListener('click', onMarketClick);
+  $('marketContent').addEventListener('click', event => { if (event.target.closest('[data-open-breadth]')) switchAnalysisTab('breadth'); });
   $('marketContent').addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.closest('[data-etf]')) onMarketClick(event); });
   $('marketRefresh').addEventListener('click', () => loadMarket(true));
   $('hotListRefresh').addEventListener('click', () => loadHotLists());
-  $('hotListMinPrice').addEventListener('change', () => loadHotLists());
   $('hotListLimit').addEventListener('change', () => loadHotLists());
   $('hotListsContent').addEventListener('click', event => {
-    const target = event.target.closest('[data-symbol-filter]');
-    if (!target) return;
-    state.rowFilter = target.dataset.symbolFilter;
-    $('rowSearch').value = state.rowFilter;
-    state.page = 1;
-    renderRows();
+    const target = event.target.closest('[data-open-list]');
+    if (target) openHotListInGrid(target.dataset.openList, target.dataset.openSymbol);
   });
+  bindHotGrid();
+  $('breadthRefresh').addEventListener('click', () => loadGroups());
+  $('kpiBreadthCard').addEventListener('click', () => switchAnalysisTab('breadth'));
+  $('kpiBreadthCard').addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchAnalysisTab('breadth'); } });
   $('watchContent').addEventListener('click', onWatchClick);
   $('watchContent').addEventListener('submit', onWatchSubmit);
   $('watchToggle').addEventListener('click', () => toggleWatchSelected().catch(error => banner(error.message, 'bad')));

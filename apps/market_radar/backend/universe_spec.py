@@ -106,7 +106,14 @@ class UniverseSpec:
             "min_price", "max_price", "min_avg_volume", "min_dollar_volume", "liquidity_limit",
             "exclude_stale", "require_classified", "max_spread_bps", "sessions", "minimum_quality",
         }
-        unknown = set(value) - allowed
+        # to_dict() stamps spec_version, and ScanRequest stores that dict back on the request,
+        # which the scanner parses again: the spec must round-trip. Before this it did not, so
+        # EVERY scan with an explicit `universe` object (a symbol list) failed at start
+        # (found live 2026-12-03). A different version is still refused, never guessed at.
+        version = value.get("spec_version")
+        if version is not None and version != SPEC_VERSION:
+            raise ValueError(f"unsupported universe spec_version {version!r}; this backend speaks {SPEC_VERSION!r}")
+        unknown = set(value) - allowed - {"spec_version"}
         if unknown:
             raise ValueError(f"unknown universe spec fields: {sorted(unknown)}")
         universe_id = value.get("universe_id")

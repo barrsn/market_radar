@@ -1,59 +1,68 @@
-# Market Radar Professional 2.7 - Zero Install
+# Market Radar Professional 2.8 — Core Application Package
 
-אפליקציית סריקה עצמאית תחת `apps/market_radar`, המיועדת להשתלב עם `algotds` דרך JSON artifacts בלבד.
+Standalone, zero-install US equity scanner, cross-sectional feature engine, and HTML5 Canvas charting workstation. Integrates with downstream quantitative research pipelines exclusively through versioned, SHA-256-verified JSON artifacts.
 
-## הפעלה ב-Windows
+## Running on Windows
 
-```powershell
-apps\market_radar\run.ps1
-```
-
-מצב אופליין כפוי:
+From the repository root:
 
 ```powershell
-apps\market_radar\run.ps1 -Demo
+.\run.ps1
 ```
 
-עצירה בטוחה:
+Deterministic offline Demo mode:
 
 ```powershell
-apps\market_radar\stop.ps1
+.\run.ps1 -Demo
 ```
 
-אימות מלא:
+Graceful stop:
 
 ```powershell
-apps\market_radar\verify.ps1
+.\stop.ps1
 ```
 
-כתובת ברירת מחדל: `http://127.0.0.1:8765`.
+Full verification suite (unit tests, config validation, and zero-install contract check):
 
-## Zero Install
+```powershell
+.\verify.ps1
+```
 
-בזמן ריצה אין צורך ב:
+Default loopback address: `http://127.0.0.1:8765`.
 
-- pip או חבילות Python חיצוניות
-- venv
-- Node, npm או Bun
-- Docker
-- build או compilation
-- הרשאות Administrator
-- שינוי סביבת `algotds`
+## Direct Cross-Platform CLI
 
-ה-Backend משתמש ב-Python Standard Library בלבד. ה-Frontend הוא HTML/CSS/JavaScript סטטי עם Canvas OHLCV מקומי.
+From this directory (`apps/market_radar/`):
 
-## סריקת השוק האמריקאי
+```bash
+python -m backend --host 127.0.0.1 --port 8765 --runtime-root ./.radar_runtime --instance-token dev --demo
+```
 
-### Auto / Yahoo - Full-Market Two-Stage
+## Zero-Install Contract
 
-1. טעינת קטלוג US Listed הרשמי אל cache חיצוני.
-2. quote sweep רוחבי לכל הקטלוג בבקשות batch.
-3. סינון price, average volume, dollar volume ו-instrument type.
-4. דירוג deterministic לפי סוג ה-setup.
-5. הורדת OHLCV מלא רק ל-shortlist מוגבל.
-6. חישוב setup מדויק ללא lookahead.
+At runtime, Market Radar requires **none** of the following:
 
-המערכת מציגה בנפרד:
+- `pip` or external Python packages
+- `venv` or Conda environments
+- `Node.js`, `npm`, or `Bun`
+- Docker or external databases
+- Build steps or compilation
+- Administrator privileges
+
+The backend uses the **Python Standard Library** only (with an optional parity-verified `backend/accel/` fast path when Polars/NumPy/Numba are already present in the host interpreter). The frontend is static HTML, CSS, and vanilla JavaScript with a custom HTML5 Canvas OHLCV & indicator engine (`frontend/chart.js`).
+
+## US Market Scanning Modes
+
+### Auto / Yahoo — Full-Market Two-Stage Sweep
+
+1. Resolves the official US-listed security catalog into an external file cache.
+2. Runs bounded-batch quote sweeps across ~12,800 symbols alongside an incremental daily close-history cache (`backend/close_history.py`).
+3. Filters by instrument type, price, average volume, and dollar volume.
+4. Applies deterministic setup-aware prefilter ranking.
+5. Fetches full OHLCV bar histories strictly for the bounded shortlist (`max_candidates`).
+6. Evaluates multi-bar setup rules on completed bars only (zero lookahead).
+
+Every two-stage scan separately discloses:
 
 - `catalog_count`
 - `prefiltered_count`
@@ -62,46 +71,43 @@ apps\market_radar\verify.ps1
 - `market_coverage_ratio`
 - `coverage_ratio`
 
-Two-stage אינו טוען שכל סימבול עבר חישוב OHLCV מלא. ההבחנה גלויה ב-UI וב-export.
+Two-stage scans never claim that every symbol in the market underwent full multi-bar OHLCV evaluation; snapshot vs. detailed bar coverage is explicit in both the UI and JSON exports.
 
-### Local Direct - Full Detailed Scan
+### Local Direct — Full Detailed Scan
 
-כאשר `ALGOTDS_MARKET_DATA` מצביע על תיקיית bars מקומית, ניתן לבצע סריקת OHLCV מלאה לכל הסימבולים הזמינים, עד 10,000 סימבולים. אין import של `algotds` ואין שינוי בסביבה שלו.
+When `ALGOTDS_MARKET_DATA` points to a local bars directory, the scanner evaluates detailed OHLCV setups directly across all available symbols (up to 10,000 symbols) with zero network access.
 
 ### Local Two-Stage
 
-כאשר קיימים bars מקומיים וגם `quotes.json`, `market_snapshot.json` או `snapshot.json`, הסורק מבצע prefilter מקומי ללא רשת ולאחר מכן setup evaluation מפורט.
+When local bars are paired with `quotes.json`, `market_snapshot.json`, or `snapshot.json`, prefiltering runs locally offline before detailed OHLCV setup evaluation.
 
 ### Automatic Demo Fallback
 
-אם בקשת `Auto` אינה מצליחה לקבל אף תוצאת Live, הסורק מריץ Demo deterministic תחת אותו `scan_id`. ה-fallback מסומן ב-result, ב-banner, ב-provider וב-provenance. Demo לעולם אינו מסומן research eligible.
+If an `Auto` scan cannot retrieve live provider data, the engine falls back deterministically to `Demo` under the same `scan_id`. Fallback status is surfaced explicitly across the result banner, provider metadata, and provenance, and Demo runs are never marked research-eligible.
 
 ## Setup Catalog
 
-הגרסה כוללת 39 setup גרסתיים (מספר זה נוצר מ-`backend/setups.py`, לא נשמר ידנית — `tools/generate_setup_catalog.py` מעדכן את `docs/SCANNER_CATALOG.md` ובדיקה שומרת שהם לא יסטו). הרשימה המלאה עם קטגוריה, כיוון, טיימפריים והגדרה מדויקת: `docs/SCANNER_CATALOG.md`.
+This release includes 42 setups defined as versioned executable specifications in `backend/setups.py` (`tools/generate_setup_catalog.py` generates `configs/setups.json` and `docs/SCANNER_CATALOG.md`, enforced against drift by automated tests). See [`docs/SCANNER_CATALOG.md`](docs/SCANNER_CATALOG.md) for the complete table of categories, directions, supported timeframes, and exact rule definitions.
 
-`setup_quality` הוא תמיד `heuristic_score`. הוא אינו probability, confidence, expected return או הוראת מסחר.
+`setup_quality` is strictly a `heuristic_score` (`0–100`). It is never a probability, confidence interval, expected return, or trading instruction.
 
-## נתוני ברוקר (Alpaca, לקריאה בלבד)
+## Read-Only Broker Market Data (Alpaca)
 
-Market Radar יכול להתחבר ל-Alpaca לנתוני שוק בזמן אמת: היסטוריית נרות, ציטוטים וזרם WebSocket. זו גישה **לקריאה בלבד** — אין endpoint של הזמנה, פוזיציה או חשבון בקוד, ו-`tools/verify_contract.py` חוסם אותם במפורש. המפתחות נשמרים מוצפנים עם Windows DPAPI (`python -m backend.secrets_store set alpaca`, מריצים בעצמכם) או כמשתני סביבה כגיבוי — לעולם לא בריפו, ביומן או בתשובת API. פרטים: `docs/ARCHITECTURE.md`.
+Market Radar supports an optional connection to **Alpaca** for real-time market data: historical bars, snapshots, and a live RFC 6455 WebSocket trade/quote stream (`iex` or `sip`). Access is **strictly read-only market data** — no order, position, or account endpoints exist in the codebase, and `tools/verify_contract.py` explicitly forbids trading hosts and routes. Credentials are stored encrypted locally via Windows DPAPI (`python -m backend.secrets_store set alpaca`, executed directly by the user) or read from environment variables (`APCA_API_KEY_ID` / `APCA_API_SECRET_KEY`), and are never written to the repository, logged, or returned by any API endpoint. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.
 
-## ממשק
+## Workstation UI & Cross-Sectional Views
 
-- Setup Library מחולקת לקטגוריות
-- presets ל-Opportunity, Leaders, Contraction ו-VSA
-- Radar Grid עם stable sorting, filtering ו-pagination
-- Canvas OHLCV עם volume, EMA20, EMA50 ו-decision marker
-- Evidence ו-Diagnostics
-- Symbol Workstation
-- Command Palette עם `Ctrl+K`
-- Saved Scans ו-History
-- keyboard navigation ו-focus גלוי
-- מצבי Demo, partial, stale, provider unavailable, rate limited ו-cancelled
+- **Setup Library** organized by category with presets for Opportunity, Leaders, Contraction, Intraday, and VSA/Wyckoff
+- **Radar Grid & Hot-List Grid** (37 cross-sectional hot lists) with stable sorting, post-match DSL filtering, and keyboard navigation
+- **Whole-Market Breadth & Group Leadership** — McClellan Oscillator, Zweig Thrust, High-Low Index, `% above 20/50/200 SMA`, and Sector/Industry RS rankings (`1–99` balanced multi-horizon RS)
+- **Canvas Charting Workstation** — Candles, Heikin-Ashi, OHLC, Line, Area; EMA/SMA/VWAP/Bollinger/Keltner/Donchian/Supertrend overlays; 10 causal sub-panes; hollow forming-bar display
+- **Rule-by-Rule Evidence & Scan Diagnostics** (coverage funnel + per-symbol disposition breakdown)
+- **Command Palette** (`Ctrl+K`), Watchlists, Live Price Alerts, Saved Scans, and Scan History
+- Explicit UI states for `Demo`, `partial`, `stale`, `provider unavailable`, `rate limited`, and `cancelled`
 
-## Runtime
+## External Runtime Storage
 
-כל state נשמר רק תחת:
+All runtime state is written outside the repository under:
 
 ```text
 %LOCALAPPDATA%\algotds\market_radar\
@@ -111,37 +117,26 @@ Market Radar יכול להתחבר ל-Alpaca לנתוני שוק בזמן אמת
   database\
 ```
 
-לא נוצרים `.venv`, `node_modules`, database או cache בתוך הריפו.
+No `.venv`, `node_modules`, SQLite databases, logs, or caches are ever created inside the repository tree.
 
-## גבולות מחקר
+## Research & Safety Boundaries
 
-- ברוקר (Alpaca) מחובר לנתוני שוק בלבד, לקריאה בלבד — לא לביצוע. ראו "נתוני ברוקר" למטה.
-- אין credentials בדפדפן, בלוגים או בתשובת API כלשהי
-- אין order, position, account או trade endpoints
-- אין auto-backtest, auto-label, promotion או execution
-- partial bars מוחרגים
-- timestamps ב-UTC בלבד
-- universes המצורפים אינם point-in-time
-- export ל-`algotds` הוא פעולה מפורשת עם manifest ו-SHA-256
+- Broker integration (Alpaca) is strictly read-only market data — never order execution
+- Credentials never enter the browser, logs, or API responses
+- Zero order, position, account, or trade endpoints
+- No auto-backtesting, auto-labeling, promotion, or live trading inside the scanner runtime
+- Partial (in-progress) bars are excluded from all setup decisions
+- All internal timestamps are normalized to UTC; NYSE sessions, holidays, and 13:00 ET early closes are modeled explicitly (`backend/market_calendar.py`)
+- Bundled static symbol universes are current snapshots (not point-in-time historical constituents)
+- Research export handoffs include an explicit manifest and SHA-256 checksums
 
-מסמכים משלימים:
+## Reference Documentation
 
-- `docs/ARCHITECTURE.md`
-- `docs/SCANNER_CATALOG.md`
-- `docs/PERFORMANCE.md`
-- `docs/DATA_CONTRACT.md`
-- `docs/ALGOTDS_INTEGRATION.md`
-- `docs/OPERATIONS.md`
-- `docs/OPEN_SOURCE_REVIEW.md`
-- `docs/SCANNER102_AUDIT_2026-07-30_HE.md`
-- `docs/IMPROVEMENT_PLAN_2026-07-30_HE.md`
-
-## TVREMIX MCP provider
-
-Market Radar can load validated OHLCV snapshots produced by the hosted
-`tvremix` MCP. Select `TVREMIX MCP` explicitly, or use `Auto`; Auto prefers a
-validated TVREMIX snapshot when one covers the requested symbol/timeframe.
-The standalone server does not receive MCP credentials or invoke MCP directly.
-
-See `docs/TVREMIX_MCP.md` for symbol resolution, import API/CLI, validation,
-runtime storage, partial-bar policy, and provenance.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/SCANNER_CATALOG.md`](docs/SCANNER_CATALOG.md)
+- [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)
+- [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md)
+- [`docs/ALGOTDS_INTEGRATION.md`](docs/ALGOTDS_INTEGRATION.md)
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md)
+- [`docs/OPEN_SOURCE_REVIEW.md`](docs/OPEN_SOURCE_REVIEW.md)
+- [`LICENSES.md`](LICENSES.md)

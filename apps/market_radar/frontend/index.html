@@ -80,7 +80,7 @@
             <label class="mini-field"><span>Min $ volume</span><input id="dollarVolume" type="number" min="0" step="1000000" value="20000000"></label>
             <label class="mini-field"><span>Detailed candidates</span><input id="candidates" type="number" min="1" max="1000" value="80"></label>
             <label class="mini-field"><span>Result limit</span><input id="limit" type="number" min="1" max="1000" value="200"></label>
-            <label class="mini-field"><span>Sort</span><select id="sort"><option value="setup_quality">Quality</option><option value="relative_volume">Relative volume</option><option value="dollar_volume">Dollar volume</option><option value="change_1">Change</option><option value="rs_rating">RS rating</option><option value="symbol">Symbol</option></select></label>
+            <label class="mini-field"><span>Sort</span><select id="sort"><option value="setup_quality">Quality</option><option value="relative_volume">Relative volume</option><option value="dollar_volume">Dollar volume</option><option value="change_1">Change</option><option value="rs_rating">RS rating (scan)</option><option value="rs_rating_market">RS rating (market)</option><option value="symbol">Symbol</option></select></label>
             <label class="mini-field filter-field"><span>Filter <abbr title="Clauses joined by and. Fields: setup_quality, price, change_1, relative_volume, dollar_volume, avg_volume_20, rs_rating, rs_score, evidence.&lt;key&gt;. Operators: &gt; &gt;= &lt; &lt;= == !=">?</abbr></span><input id="filterExpression" type="text" maxlength="400" spellcheck="false" autocomplete="off" placeholder="rs_rating >= 80 and relative_volume > 1.5" aria-label="Post-match filter expression"></label>
             <div class="deck-actions">
               <button id="saveScan" class="ghost-button">Save</button>
@@ -106,14 +106,15 @@
           <article><span>Detailed coverage</span><strong id="kpiDetailCoverage">-</strong><small id="kpiEvaluated">0 evaluated</small></article>
           <article><span>Market coverage</span><strong id="kpiMarketCoverage">-</strong><small id="kpiCatalog">0 catalog</small></article>
           <article><span>Duration</span><strong id="kpiDuration">-</strong><small id="kpiScope">-</small></article>
-          <article><span>Breadth</span><strong id="kpiBreadth">-</strong><small id="kpiBreadthDetail">Snapshot unavailable</small></article>
+          <article id="kpiBreadthCard" class="kpi-link" role="button" tabindex="0" title="Open whole-market breadth"><span>Breadth <b class="kpi-more">Details ›</b></span><strong id="kpiBreadth">-</strong><small id="kpiBreadthDetail">Snapshot unavailable</small><svg id="kpiBreadthSpark" class="kpi-spark hidden" viewBox="0 0 100 18" aria-hidden="true"></svg></article>
           <article><span>Data quality</span><strong id="kpiQuality">-</strong><small id="kpiFailures">0 failures</small></article>
         </section>
 
         <section class="workspace-grid">
           <section class="panel radar-panel">
             <header class="panel-header">
-              <div><span class="eyebrow">Live Results</span><h2>Radar Grid</h2></div>
+              <div class="grid-title"><div><span class="eyebrow">Live Results</span><h2>Radar Grid</h2></div>
+                <div id="gridSource" class="segmented grid-source" role="tablist" aria-label="Grid content"><button role="tab" data-source="scan" class="active" aria-selected="true">Scan results</button><button role="tab" data-source="hot" aria-selected="false">Hot lists</button></div></div>
               <div class="panel-tools">
                 <label class="table-search"><span class="sr-only">Filter symbols</span><input id="rowSearch" type="search" placeholder="Filter symbol or setup"></label>
                 <button id="liveQuotes" class="chip-toggle live-toggle" aria-pressed="false" title="Refresh last prices for the visible rows every 30 seconds"><i></i>Live prices</button>
@@ -123,7 +124,20 @@
                 <details id="columnChooser" class="column-chooser"><summary class="chip-toggle" title="Choose columns">Columns</summary><div class="column-chooser-body"><div class="preset-row"><label for="columnPreset">Layout</label><select id="columnPreset"><option value="">Custom</option></select></div><div id="columnChooserBody"></div></div></details>
               </div>
             </header>
+            <div id="hotGridBar" class="hot-grid-bar hidden" role="toolbar" aria-label="Hot list controls">
+              <label class="mini-field wide">List<select id="hotGridList" aria-label="Hot list"><option value="">Loading…</option></select></label>
+              <label class="mini-field">Min price<input id="hotGridMinPrice" type="number" min="0" step="0.5" value="1"></label>
+              <label class="mini-field">Min $ volume<select id="hotGridMinDollar"><option value="0">Any</option><option value="1000000" selected>$1M</option><option value="5000000">$5M</option><option value="20000000">$20M</option><option value="100000000">$100M</option></select></label>
+              <label class="mini-field">Rows<select id="hotGridLimit"><option value="50">50</option><option value="100" selected>100</option><option value="250">250</option></select></label>
+              <label class="check-field" title="Warrants, units and rights are hidden by default"><input id="hotGridDerivatives" type="checkbox"> Warrants / units</label>
+              <button id="hotGridRefresh" class="ghost-button">Refresh</button>
+              <label class="mini-field">Candles<select id="hotGridScanTf" aria-label="Intraday scan timeframe"><option value="5m" selected>5m</option><option value="15m">15m</option></select></label>
+              <button id="hotGridScan" class="ghost-button" title="Scan the symbols in this list with the intraday trend-following setups (VWAP trend day, trend pullback, HOD/LOD flag break, ORB, VWAP reclaim)">Intraday setups ›</button>
+              <span id="hotGridMeta" class="panel-meta"></span>
+            </div>
+            <p id="hotGridDesc" class="hot-grid-desc hidden"></p>
             <div class="table-container">
+              <table id="hotTable" class="hidden" role="grid" aria-label="Hot list"><thead id="hotHead"></thead><tbody id="hotRows"></tbody></table>
               <table id="radarTable" role="grid" aria-label="Scanner results">
                 <thead><tr>
                   <th data-sort="rank" class="rank-column">#</th>
@@ -132,7 +146,8 @@
                   <th data-col="tf" data-sort="timeframe" title="Timeframe the row was evaluated on (multi-timeframe scans)">TF</th>
                   <th data-sort="setup_side">Side</th>
                   <th data-sort="setup_quality">Quality</th>
-                  <th data-col="rs" data-sort="rs_rating" title="Weighted 3/6/9/12-month return percentile within this scan (1-99)">RS</th>
+                  <th data-col="rs" data-sort="rs_rating" title="Weighted 3/6/9/12-month return percentile within THIS SCAN only (1-99)">RS</th>
+                  <th data-col="rsm" data-sort="rs_rating_market" title="Balanced 1-12 month RS rating against the WHOLE US market (1-99), from the daily-close history tier. Not the official IBD rating.">RS Mkt</th>
                   <th data-col="rsd" data-sort="rs_change_5" title="RS rating change over the last 5 bars">RS Δ5</th>
                   <th data-col="spark" title="Last 30 completed closes">Trend</th>
                   <th data-col="price" data-sort="price" title="Close of the scan decision bar">Price</th>
@@ -145,7 +160,7 @@
                   <th data-col="data" title="Data-quality flags">Data</th>
                   <th data-col="bar" data-sort="decision_ts" title="Decision bar in New York time, with calendar freshness">Bar (ET)</th>
                 </tr></thead>
-                <tbody id="rows"><tr><td colspan="17" class="empty-state"><div class="empty-visual">MR</div><strong>Scanner ready</strong><span>Run Opportunity Radar. Demo mode is fully offline.</span></td></tr></tbody>
+                <tbody id="rows"><tr><td colspan="18" class="empty-state"><div class="empty-visual">MR</div><strong>Scanner ready</strong><span>Choose a setup and press Run Scan, or switch the grid to Hot lists.</span></td></tr></tbody>
               </table>
             </div>
             <footer class="table-footer"><span id="tableRange">0 results</span><div><button id="prevPage" class="icon-button" disabled>‹</button><span id="pageLabel">Page 1</span><button id="nextPage" class="icon-button" disabled>›</button></div></footer>
@@ -159,6 +174,7 @@
             <div class="analysis-tabs" role="tablist" aria-label="Analysis panel">
               <button role="tab" aria-selected="true" data-tab="chart" class="active">Chart</button>
               <button role="tab" aria-selected="false" data-tab="market">Market</button>
+              <button role="tab" aria-selected="false" data-tab="breadth">Breadth</button>
               <button role="tab" aria-selected="false" data-tab="hotLists">Hot lists</button>
               <button role="tab" aria-selected="false" data-tab="watch">Watch</button>
               <button role="tab" aria-selected="false" data-tab="evidence">Evidence</button>
@@ -183,7 +199,8 @@
               <div id="chartFallback" class="sr-only" aria-live="polite"></div>
             </div>
             <div id="marketTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">Top-down context · delayed public data</span><button id="marketRefresh" class="ghost-button">Refresh</button></div><div id="marketContent" class="evidence-content market-content"><div class="empty-inline">Loading market context…</div></div></div>
-            <div id="hotListsTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">Ranked off the published feature snapshot · no extra provider calls</span><span class="hot-list-controls"><label class="mini-field">Min price<input id="hotListMinPrice" type="number" min="0" step="0.5" value="1"></label><label class="mini-field">Rows<select id="hotListLimit"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label><button id="hotListRefresh" class="ghost-button">Refresh</button></span></div><div id="hotListsContent" class="evidence-content"><div class="empty-inline">Run a full-market scan to publish a feature snapshot, then hot lists appear here.</div></div></div>
+            <div id="breadthTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">Whole-market breadth · completed daily closes</span><button id="breadthRefresh" class="ghost-button">Refresh</button></div><div id="breadthContent" class="evidence-content"><div class="empty-inline">Loading breadth…</div></div></div>
+            <div id="hotListsTab" class="tab-panel" role="tabpanel"><div class="market-toolbar"><span class="eyebrow">All lists at a glance · filters from the grid's Hot lists bar · click a list to open it in the grid</span><span class="hot-list-controls"><label class="mini-field">Rows<select id="hotListLimit"><option value="10" selected>10</option><option value="20">20</option><option value="50">50</option></select></label><button id="hotListRefresh" class="ghost-button">Refresh</button></span></div><div id="hotListsContent" class="evidence-content"><div class="empty-inline">Run a full-market scan to publish a feature snapshot, then hot lists appear here.</div></div></div>
             <div id="watchTab" class="tab-panel" role="tabpanel"><div id="watchContent" class="evidence-content"><div class="empty-inline">Loading watchlists…</div></div></div>
             <div id="evidenceTab" class="tab-panel" role="tabpanel"><div id="evidenceContent" class="evidence-content"><div class="empty-inline">Select a radar row to inspect setup evidence.</div></div></div>
             <div id="nearMissTab" class="tab-panel" role="tabpanel"><div id="nearMissContent" class="evidence-content"><div class="empty-inline">Run a scan to see the closest non-matching symbols and the rules they failed.</div></div></div>

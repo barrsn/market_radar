@@ -8,6 +8,7 @@ from .setup_evidence import latest_setup_evidence
 from .watch import ALERT_KINDS
 from .live_data import LiveDataError
 from .hot_lists import HOT_LIST_REGISTRY, run_all_hot_lists, run_hot_list
+from .feature_snapshot import TREND_SCORE_WEIGHTS, session_progress, trend_score_components
 from .schemas import Bar
 from .signals import parse_setup_ids, signal_markers
 from .market_data import ProviderError
@@ -33,10 +34,13 @@ HOT_LIST_DEFAULT_MIN_DOLLAR_VOLUME = 0.0
 def _tradability_predicate(tradability: dict):
     min_price = tradability["min_price"]
     min_dollar_volume = tradability["min_dollar_volume"]
-    if not min_price and not min_dollar_volume:
+    include_derivatives = tradability.get("include_derivatives", True)
+    if not min_price and not min_dollar_volume and include_derivatives:
         return None
 
     def predicate(row) -> bool:
+        if not include_derivatives and row.get("is_derivative"):
+            return False
         # Missing is not zero: a row whose price or dollar volume is unknown cannot be
         # asserted to clear the bar, so it is excluded rather than assumed tradable.
         if min_price:
@@ -72,10 +76,37 @@ class API:
                 raise ValueError(f"{name} cannot be negative")
             return value
 
+        instruments = (query.get("instruments") or ["shares"])[0]
+        if instruments not in ("shares", "all"):
+            raise ValueError("instruments must be 'shares' or 'all'")
         return {
             "min_price": bound("min_price", HOT_LIST_DEFAULT_MIN_PRICE),
             "min_dollar_volume": bound("min_dollar_volume", HOT_LIST_DEFAULT_MIN_DOLLAR_VOLUME),
+            # Warrants, units and rights are left out unless asked for (instruments=all).
+            "include_derivatives": instruments == "all",
         }
+
+    @staticmethod
+    def _with_group_rank(snapshot, result: dict) -> dict:
+        """Adds each row's industry RS rank (from the same snapshot's group ranking) so a
+        hot-list row shows whether its industry leads or lags. Null when unranked."""
+        groups = getattr(snapshot, "groups", None) or {}
+        industries = {g["name"]: g for g in groups.get("industry") or []}
+        if not industries:
+            return result
+        rows = []
+        for row in result.get("rows", []):
+            group = industries.get(row.get("industry"))
+            rows.append({**row, "industry_rank": group["rank"] if group else None,
+                         "industry_count": group["group_count"] if group else None})
+        return {**result, "rows": rows}
+
+    @staticmethod
+    def _with_trend_breakdown(row: dict) -> dict:
+        """Per-component 0..1 credit behind trend_up_score / trend_down_score, so the
+        score is never a black box. Null components were unknown and carry no weight."""
+        parts = {side: trend_score_components(row, direction) for side, direction in (("up", 1), ("down", -1))}
+        return {**row, "trend_components": {side: {k: None if v is None else round(v, 3) for k, v in comp.items()} for side, comp in parts.items()}}
 
     def get(self, path):
         parsed = urlparse(path)
@@ -120,6 +151,30 @@ class API:
                 "row_count": len(snapshot.rows),
                 "field_coverage": snapshot.field_coverage(),
             }
+        if route == "/api/groups":
+            # Sector / industry RS ranking off the published snapshot. Never computed on
+            # demand from the network: without the close-history tier it is unavailable,
+            # and says why, rather than an empty table that looks like "no strong groups".
+            dimension = (query.get("dimension") or ["industry"])[0]
+            if dimension not in ("sector", "industry"):
+                return 400, {"error": "invalid_group_query", "message": "dimension must be sector or industry"}
+            snapshot = self.app.feature_snapshots.current()
+            history = self.app.close_history.status() if getattr(self.app, "close_history", None) else {"state": "disabled"}
+            if snapshot is None or not snapshot.groups:
+                reason = "no_snapshot_published_yet" if snapshot is None else "close_history_not_ready"
+                return 200, {"status": "unavailable", "reason": reason, "dimension": dimension, "close_history": history}
+            groups = snapshot.groups
+            from .group_rank import MIN_UNIVERSE_SYMBOLS
+            if groups.get("universe_symbols", 0) < MIN_UNIVERSE_SYMBOLS:
+                return 200, {"status": "unavailable", "reason": "universe_too_narrow", "dimension": dimension,
+                             "universe_symbols": groups.get("universe_symbols"), "min_universe_symbols": MIN_UNIVERSE_SYMBOLS,
+                             "snapshot_id": snapshot.metadata.snapshot_id, "close_history": history}
+            return 200, {
+                "status": "ok", "dimension": dimension, "snapshot_id": snapshot.metadata.snapshot_id,
+                "session": groups["session"], "method": groups["method"], "leader_rule": groups.get("leader_rule"), "classification": groups["classification"],
+                "universe_symbols": groups.get("universe_symbols"), "rated_symbols": groups.get("rated_symbols"),
+                "lags": groups["lags"], "count": len(groups[dimension]), "groups": groups[dimension],
+            }
         if route == "/api/hotlists" or route.startswith("/api/hotlists/"):
             snapshot = self.app.feature_snapshots.current()
             if snapshot is None:
@@ -147,7 +202,7 @@ class API:
                     return 400, {"error": "invalid_hot_list_query", "message": str(exc)[:200]}
                 return 200, {"status": "ok", "snapshot_id": snapshot.metadata.snapshot_id, "generated_at": snapshot.metadata.created_at,
                              "tradability_filter": tradability,
-                             "lists": {result_id: result.to_dict() for result_id, result in results.items()}}
+                             "lists": {result_id: self._with_group_rank(snapshot, result.to_dict()) for result_id, result in results.items()}}
             spec = HOT_LIST_REGISTRY.get(list_id)
             if spec is None:
                 return 404, {"error": "hot_list_not_found"}
@@ -155,7 +210,10 @@ class API:
                 result = run_hot_list(snapshot, spec, limit=limit, universe_predicate=predicate)
             except ValueError as exc:
                 return 400, {"error": "invalid_hot_list_query", "message": str(exc)[:200]}
-            return 200, {**result.to_dict(), "tradability_filter": tradability}
+            body = self._with_group_rank(snapshot, result.to_dict())
+            return 200, {**body, "rows": [self._with_trend_breakdown(row) for row in body["rows"]],
+                         "tradability_filter": tradability, "session_progress": session_progress(snapshot.metadata.market_as_of or snapshot.metadata.created_at),
+                         "trend_score_weights": dict(TREND_SCORE_WEIGHTS)}
         if route == "/api/saved-scans":
             return 200, self.app.storage.list_saved_scans()
         if route.startswith("/api/scans/"):
@@ -222,7 +280,16 @@ class API:
             return 200, latest_setup_evidence(self.app.app_root)
         if route == "/api/market":
             refresh = (query.get("refresh") or ["0"])[0] == "1"
-            return 200, self.app.market.get(refresh=refresh)
+            payload = dict(self.app.market.get(refresh=refresh))
+            breadth = self._breadth_payload()
+            payload["breadth_history"] = {k: v for k, v in breadth.items() if k != "series"} if breadth.get("status") == "ok" else breadth
+            if breadth.get("status") == "ok" and not payload.get("demo"):
+                from .market_context import BENCHMARK, regime_label
+                spy = next((item for item in payload.get("indexes") or [] if item.get("symbol") == BENCHMARK), None)
+                payload["regime"] = regime_label(spy, payload.get("volatility"), payload.get("market_breadth"), breadth["latest"])
+            return 200, payload
+        if route == "/api/breadth":
+            return 200, self._breadth_payload()
         if route == "/api/quotes":
             symbols = [item for item in (query.get("symbols") or [""])[0].upper().split(",") if item]
             if not symbols or len(symbols) > 200 or not all(SYMBOL_PATTERN.match(item) for item in symbols):
@@ -252,6 +319,21 @@ class API:
                 "bars": [bar.to_dict() for bar in bars],
             }
         return 404, {"error": "not_found"}
+
+    def _breadth_payload(self) -> dict:
+        """Whole-market breadth off the published snapshot, or why it is unavailable."""
+        from .group_rank import MIN_UNIVERSE_SYMBOLS
+        snapshot = self.app.feature_snapshots.current()
+        history = self.app.close_history.status() if getattr(self.app, "close_history", None) else {"state": "disabled"}
+        if snapshot is None:
+            return {"status": "unavailable", "reason": "no_snapshot_published_yet", "close_history": history}
+        if not snapshot.breadth:
+            return {"status": "unavailable", "reason": "close_history_not_ready", "close_history": history}
+        breadth = dict(snapshot.breadth)
+        if breadth["universe"]["measured"] < MIN_UNIVERSE_SYMBOLS:
+            return {"status": "unavailable", "reason": "universe_too_narrow", "universe": breadth["universe"],
+                    "min_universe_symbols": MIN_UNIVERSE_SYMBOLS}
+        return {"status": "ok", "snapshot_id": snapshot.metadata.snapshot_id, **breadth}
 
     def post(self, path, payload):
         route = urlparse(path).path

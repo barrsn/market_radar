@@ -52,6 +52,45 @@ robustness, professional UI, chaos/security, final acceptance report) — none s
 
 ## Completed work (this program, dated)
 
+- 2026-12-03 (roadmap 2f, intraday trend tooling): session-time features and a transparent
+  trend-day score on every snapshot row, 7 new hot lists, 3 intraday trend-following setups
+  (42 setups), "Intraday setups" scan of the hot grid's own symbols, score breakdown in the
+  Evidence tab. Fixed: sub-daily scans read day-level fields off the last 5m bar; `universe`
+  scan requests always failed (spec_version round-trip). Tests 453 OK on both interpreters
+  (new: tests/test_intraday_trend.py). Live: browser hot-grid check 13/13, no console errors.
+- 2026-12-03 (roadmap 2e, hot lists in the grid + scan honesty + breadth dashboard): grid
+  source toggle with a hot-list grid that charts on click/arrow; Breadth tab (McClellan,
+  Zweig thrust, high-low index, % above 20/50/200, net highs, +/-4% bars, per-sector table);
+  scan fixes (circuit breaker scope, derivative listings, young listings as exclusions, zero
+  open price). Tests 435 OK on both interpreters (new: test_scan_status_honesty,
+  test_hot_list_quality, indicator tests). Live: full-market scan failures 156 -> 4; browser
+  e2e 28/28 and a focused hot-grid/breadth check 9/9, no console errors.
+- 2026-12-03 (roadmap 2d, whole-market breadth + publish rule): `market_breadth.py`,
+  `/api/breadth`, Market-tab breadth panel, scan Breadth KPI switched from the biased scan
+  sample to the whole market (sample fallback labelled "Scan sample"), regime participation
+  from whole-market % above 50/200-day, narrow-scan publish rule, RS-market tie-break.
+  Tests 419 OK on both interpreters (`tests/test_market_breadth.py` new). Live: history 639
+  requests / 0 failed / 100 s; breadth 5,704 measured; browser e2e 28/28 and a focused
+  breadth-UI check PASS (dark, light, 1180 px), no console errors. Setups: no change to
+  thresholds — the event study (72/72 FAIL, Holm p ~ 1) gives no basis for tuning.
+- 2026-12-03 (roadmap 2b, group RS ranking): `group_rank.py`, `/api/groups`, Market-tab
+  tables, `rs_rating_market` on scan rows + "RS Mkt" column + market-scoped RS Leaders preset.
+  Live browser checks (CDP, Chrome headless): live e2e 28/28, focused group-UI check PASS,
+  demo e2e OK, no console errors. Defects found while looking at screenshots, all fixed with
+  tests: a narrow 68-symbol scan made a "1/6 sectors" ranking (now `universe_too_narrow`),
+  group tables stayed stale after a scan (now reload after scan + 20 s retry while history
+  loads), illiquid preferreds/warrants as group leaders (now liquidity-gated), GET
+  `/api/groups` with a bad dimension returned 500 (now 400), long industry names pushed
+  columns out of the pane. 410 tests OK on both interpreters.
+- 2026-12-03 (close-history tier + reference-repo review): baseline 383 tests OK. New
+  `backend/close_history.py` (Yahoo spark, 20/request, measured) gives whole-market daily
+  closes; RS fields now cover 93% of a live 12,773-row snapshot (were 0%); new
+  `rs_rating_market` + `rs_rating_leaders`; 23/27 hot lists available (was 19/26).
+  **Data defect found by reading values:** the top RS leaders were +1,000% "moves" that are
+  Yahoo-unadjusted reverse splits (MKDW 1:20, TOPS 1:10, COSM 1:20; spark unadjusted at all
+  ranges, chart v8 at range=2y only). Guard: series with a one-session x3 jump in the RS
+  window are excluded (263 = 2.1%), daily bars get `PRICE_DISCONTINUITY`. 400 tests OK on
+  both interpreters; reuse matrix in `docs/OPEN_SOURCE_REVIEW.md`.
 - 2026-09-22 (full review cycle: three parallel code reviews + live measurement):
   **Operational fix first.** The user's instance on 8765 was down: the previous session
   had restarted it as an agent background task, which dies with the session. Relaunched

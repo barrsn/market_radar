@@ -107,10 +107,25 @@ def _performance(bars: list[Bar]) -> dict:
     }
 
 
-def regime_label(spy: dict | None, vix: dict | None, breadth: dict | None) -> dict:
-    """Heuristic risk label from trend, volatility and participation."""
+def regime_label(spy: dict | None, vix: dict | None, breadth: dict | None, participation: dict | None = None) -> dict:
+    """Heuristic risk label from trend, volatility and participation.
+
+    ``participation`` is the whole-market breadth from the close-history tier
+    (market_breadth ``latest``): share of US common stocks above their own 50- and
+    200-session SMA. When present it is the participation input, because it measures the
+    trend of the whole market rather than one day's advancers."""
     score = 0
     reasons = []
+    if participation and participation.get("pct_above_sma50") is not None:
+        p50, p200 = participation["pct_above_sma50"], participation.get("pct_above_sma200")
+        if p50 >= 0.6:
+            score += 1; reasons.append(f"{p50:.0%} of stocks above their 50-day")
+        elif p50 <= 0.4:
+            score -= 1; reasons.append(f"only {p50:.0%} of stocks above their 50-day")
+        else:
+            reasons.append(f"{p50:.0%} of stocks above their 50-day")
+        if p200 is not None:
+            reasons.append(f"{p200:.0%} above their 200-day")
     if spy:
         if spy.get("above_sma200"):
             score += 1; reasons.append("SPY above SMA200")
@@ -127,13 +142,15 @@ def regime_label(spy: dict | None, vix: dict | None, breadth: dict | None) -> di
             score -= 1; reasons.append(f"VIX {vix['last']:.1f} stressed (>25)")
         else:
             reasons.append(f"VIX {vix['last']:.1f} neutral")
-    if breadth and breadth.get("advancers_pct") is not None:
+    if not (participation and participation.get("pct_above_sma50") is not None) and breadth and breadth.get("advancers_pct") is not None:
         if breadth["advancers_pct"] >= 0.6:
             score += 1; reasons.append(f"{breadth['advancers_pct']:.0%} of stocks up today")
         elif breadth["advancers_pct"] <= 0.4:
             score -= 1; reasons.append(f"only {breadth['advancers_pct']:.0%} of stocks up today")
     label = "risk_on" if score >= 2 else "risk_off" if score <= -2 else "mixed"
-    return {"label": label, "score": score, "reasons": reasons, "type": "heuristic_label"}
+    return {"label": label, "score": score, "reasons": reasons, "type": "heuristic_label",
+            "participation_source": "whole_market_close_history" if participation and participation.get("pct_above_sma50") is not None
+            else "nasdaq_today_advancers" if breadth else None}
 
 
 def snapshot_breadth(rows: dict[str, dict]) -> tuple[dict, list[dict], list[dict]]:

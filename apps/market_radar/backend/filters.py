@@ -31,7 +31,7 @@ OPERATORS = {
 }
 ROW_FIELDS = frozenset({
     "setup_quality", "price", "change_1", "relative_volume", "dollar_volume", "avg_volume_20",
-    "rs_rating", "rs_score", "rs_change_5", "rs_change_20", "tod_rvol", "return_5", "return_20",
+    "rs_rating", "rs_rating_market", "rs_score", "rs_change_5", "rs_change_20", "tod_rvol", "return_5", "return_20",
 })
 _CLAUSE = re.compile(r"^\s*(?P<field>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\s*(?P<op>>=|<=|==|!=|>|<)\s*(?P<value>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|true|false)\s*$", re.IGNORECASE)
 _SPLIT = re.compile(r"\s+and\s+", re.IGNORECASE)

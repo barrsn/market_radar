@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from .coverage_funnel import build_funnel
 from .cross_section import breadth_snapshot, rs_ratings
-from .data_contracts import build_symbol_masters, classification_coverage
+from .data_contracts import build_symbol_masters, classification_coverage, is_derivative_listing
 from .disposition import build_dispositions
 from .feature_snapshot import FeatureSnapshotStore, build_snapshot
 from .feature_store import apply_liquidity_tier, rank_and_filter_quotes
@@ -28,6 +28,11 @@ from .setups import SETUPS, SetupDefinition, build_custom_pack, get_setup
 
 ProgressCallback = Callable[[dict[str, Any]], None]
 NEAR_MISS_LIMIT = 12
+# Nasdaq Trader lists warrants (.W), units (.U) and rights (.R) next to the shares; Yahoo
+# quotes almost none of them. A missing quote there is expected, not a provider failure:
+# measured 98 of 100 itemised quote_missing in a live full-market scan (2026-12-03), which
+# made every full-market scan read PARTIAL.
+
 
 
 def freshness_summary(rows: list[dict], exclusions: Counter, timeframe: str, as_of: str) -> dict:
@@ -66,13 +71,81 @@ def sector_summary(quote_rows: list[dict]) -> list[dict]:
 
 
 class ScanEngine:
-    def __init__(self, universes, providers, storage, app_version: str, config: dict, feature_snapshot_store: FeatureSnapshotStore | None = None):
+    def __init__(self, universes, providers, storage, app_version: str, config: dict, feature_snapshot_store: FeatureSnapshotStore | None = None,
+                 close_history=None):
         self.universes = universes
         self.providers = providers
         self.storage = storage
         self.version = app_version
         self.config = config
         self.feature_snapshot_store = feature_snapshot_store
+        # Optional whole-market daily-close tier (backend/close_history.py). Only ever used
+        # for scans whose quotes came from Yahoo: provider `local` must never trigger a
+        # network call, and Demo must never be mixed with live history.
+        self.close_history = close_history
+
+    # A snapshot built from a narrow universe must not replace a broad one: the hot lists, the
+    # group ranking and market breadth all read the CURRENT snapshot, and a 68-symbol watchlist
+    # scan once turned the sector table into "1/6 sectors" (2026-12-03). A narrower snapshot
+    # replaces a broader one only once the broader one is this old.
+    NARROW_SNAPSHOT_SHARE = 0.5
+    BROAD_SNAPSHOT_MAX_AGE_SECONDS = 4 * 3600
+
+    def _should_publish(self, symbol_count: int) -> tuple[bool, str]:
+        current = self.feature_snapshot_store.current() if self.feature_snapshot_store is not None else None
+        if current is None:
+            return True, "no_snapshot_yet"
+        if symbol_count >= self.NARROW_SNAPSHOT_SHARE * current.metadata.symbol_count:
+            return True, "comparable_or_broader_universe"
+        try:
+            age = (utc_now() - parse_utc(current.metadata.created_at)).total_seconds()
+        except ValueError:
+            age = float("inf")
+        if age > self.BROAD_SNAPSHOT_MAX_AGE_SECONDS:
+            return True, "broader_snapshot_expired"
+        return False, f"kept_broader_snapshot_{current.metadata.symbol_count}_symbols"
+
+    def _build_snapshot(self, quote_rows, bars_by_symbol, provider: str, as_of: str, timeframe: str,
+                        history, symbols, snapshot_id: str | None = None, require_history: bool = False):
+        daily = history.closes_if_current(symbols) if history is not None else None
+        ratings = history.market_ratings() if daily is not None else None
+        if require_history and (daily is None or ratings is None):
+            return None
+        breadth = None
+        if daily is not None:
+            from .market_breadth import breadth_groups, breadth_universe
+            breadth = history.market_breadth(breadth_universe(quote_rows), breadth_groups(quote_rows))
+        return build_snapshot(quote_rows, bars_by_symbol, (provider,), as_of, timeframe, snapshot_id=snapshot_id,
+                              daily_closes=daily, rs_ratings_by_lag=ratings["ratings"] if ratings else None,
+                              history_session=ratings["session"] if ratings else None, market_breadth=breadth)
+
+    def _publish_snapshot(self, quote_rows, bars_by_symbol, provider: str, as_of: str, timeframe: str, scan_id: str | None) -> dict:
+        publish, reason = self._should_publish(len({row["symbol"] for row in quote_rows}))
+        if not publish:
+            return {"published": False, "reason": reason}
+        history = self.close_history if provider == "yahoo" else None
+        symbols = sorted({row["symbol"] for row in quote_rows} | {"SPY"}) if history is not None else []
+        snapshot = self._build_snapshot(quote_rows, bars_by_symbol, provider, as_of, timeframe, history, symbols)
+        self.feature_snapshot_store.publish(snapshot)
+        outcome = {"published": True, "reason": reason, "snapshot_id": snapshot.metadata.snapshot_id,
+                   "close_history": "used" if snapshot.groups is not None else ("not_applicable" if history is None else "loading")}
+        if history is None or snapshot.groups is not None:
+            return outcome
+        published_id = snapshot.metadata.snapshot_id
+
+        def republish() -> None:
+            # Only upgrade the snapshot this scan published; a newer scan's snapshot wins.
+            current = self.feature_snapshot_store.current()
+            if current is None or current.metadata.snapshot_id != published_id:
+                return
+            upgraded = self._build_snapshot(quote_rows, bars_by_symbol, provider, as_of, timeframe, history, symbols,
+                                            snapshot_id=f"{published_id}_h", require_history=True)
+            if upgraded is not None:
+                self.feature_snapshot_store.publish(upgraded)
+                logging.getLogger(__name__).info("snapshot %s republished with close history", published_id)
+
+        history.refresh_async(symbols, on_ready=republish)
+        return outcome
 
     def new_scan_id(self) -> str:
         return f"scan_{utc_now().strftime('%Y%m%dT%H%M%SZ')}_{secrets.token_hex(6)}"
@@ -182,6 +255,9 @@ class ScanEngine:
                 cancel_event,
                 lambda completed, total: self._emit(progress_callback, "market_sweep", completed, total, f"Market sweep {completed}/{total}"),
             )
+            not_quoted = [f for f in quote_failures if f.get("code") == "quote_missing" and is_derivative_listing(f.get("symbol", ""))]
+            quote_failures = [f for f in quote_failures if not (f.get("code") == "quote_missing" and is_derivative_listing(f.get("symbol", "")))]
+            derivative_not_quoted = len(not_quoted)
             if len(quote_failures) > 100:
                 failures.extend(quote_failures[:100])
                 failures.append({"symbol": "*", "code": "quote_failures_truncated", "message": f"{len(quote_failures) - 100} additional quote failures omitted from detail"})
@@ -251,6 +327,7 @@ class ScanEngine:
             # caller sees the same sector/industry/exchange/security_type coverage definition.
             symbol_masters = build_symbol_masters(quotes, sweep_provider_id)
             prefilter_meta = {
+                "derivative_not_quoted": derivative_not_quoted,
                 "applied": True,
                 "hint": setup.prefilter_hint,
                 "backend": prefilter_backend,
@@ -278,6 +355,8 @@ class ScanEngine:
             if unmatched_spec_symbols:
                 prefilter_meta["unmatched_spec_symbols"] = unmatched_spec_symbols[:50]
             market_coverage = len(quote_by_symbol) / catalog_count if catalog_count else 0.0
+            quotable = catalog_count - prefilter_meta.get("derivative_not_quoted", 0)
+            prefilter_meta["quotable_coverage"] = round(len(quote_by_symbol) / quotable, 6) if quotable > 0 else 0.0
             return symbols, selected, prefiltered_count, market_coverage, scope, failures, quotes, prefilter_meta
 
         if request.provider == "tvremix":
@@ -518,7 +597,11 @@ class ScanEngine:
                             rows.append(row)
                 except Exception as exc:
                     message = str(exc)
-                    if isinstance(exc, TimeoutError) or message.startswith("symbol_timeout:"):
+                    if message.startswith("insufficient_history"):
+                        # Too young for this setup: an exclusion with its reason, not a failure.
+                        exclusions["insufficient_history"] += 1
+                        exclusion_details.append({"symbol": symbol, "code": "insufficient_history", "message": message[:80]})
+                    elif isinstance(exc, TimeoutError) or message.startswith("symbol_timeout:"):
                         code = "symbol_timeout"
                     elif "429" in message or "rate_limited" in message:
                         code = "rate_limited"
@@ -534,7 +617,8 @@ class ScanEngine:
                         code = "cancelled"
                     else:
                         code = "symbol_failed"
-                    failures.append({"symbol": symbol, "code": code, "message": message[:300]})
+                    if not message.startswith("insufficient_history"):
+                        failures.append({"symbol": symbol, "code": code, "message": message[:300]})
                 self._emit(progress_callback, "detail_scan", scanned, len(selected), f"Evaluated {scanned}/{len(selected)} candidates", matched=len(rows))
         except FuturesTimeoutError:
             failures.append({"symbol": "*", "code": "scan_deadline_exceeded", "message": f"deadline {deadline}s exceeded"})
@@ -547,8 +631,20 @@ class ScanEngine:
 
         rs_by_symbol, rs_meta = rs_ratings(bars_by_symbol)
         breadth = breadth_snapshot(bars_by_symbol)
+        # Whole-market rating from the close-history tier, Yahoo rows only (never for
+        # local/demo data). `rs_rating` above stays the scan-relative rank it always was.
+        market_ratings = self.close_history.market_ratings() if self.close_history is not None else None
+        market_now = (market_ratings or {}).get("ratings", {}).get(0, {})
+        rs_meta["market_rating"] = {
+            "field": "rs_rating_market",
+            "status": "ok" if market_ratings else "unavailable",
+            "session": market_ratings["session"] if market_ratings else None,
+            "rated_symbols": len(market_now),
+            "scope": "whole market, Yahoo daily-close history tier" if market_ratings else None,
+        }
         for row in rows:
             rs = rs_by_symbol.get(row["symbol"], {})
+            row["rs_rating_market"] = market_now.get(row["symbol"]) if row.get("provider") == "yahoo" else None
             row["rs_rating"] = rs.get("rs_rating")
             row["rs_score"] = rs.get("rs_score")
             row["rs_change_5"] = rs.get("rs_change_5")
@@ -584,19 +680,32 @@ class ScanEngine:
         for item in near_misses[:NEAR_MISS_LIMIT]:
             item["rs_rating"] = rs_by_symbol.get(item["symbol"], {}).get("rs_rating")
 
-        numeric_desc = {"setup_quality", "avg_volume_20", "dollar_volume", "price", "change_1", "relative_volume", "rs_rating"}
+        numeric_desc = {"setup_quality", "avg_volume_20", "dollar_volume", "price", "change_1", "relative_volume", "rs_rating", "rs_rating_market"}
         sort_key = request.sort_by
+        # Ties used to fall through to the ticker, so among equal setup_quality scores (the
+        # score saturates at 100) "AAPL" outranked "ZS" for no reason but the alphabet. Ties
+        # now go to whole-market RS, then liquidity; the ticker is only the final, stable key.
+        def tie_break(row):
+            market_rs = row.get("rs_rating_market")
+            dollar_volume = row.get("dollar_volume")
+            return (market_rs is None, -(float(market_rs) if market_rs is not None else 0.0),
+                    dollar_volume is None, -(float(dollar_volume) if dollar_volume is not None else 0.0), row["symbol"])
+
         if sort_key == "symbol":
             rows.sort(key=lambda row: row["symbol"])
         elif sort_key in numeric_desc:
-            rows.sort(key=lambda row: (row.get(sort_key) is None, -(float(row[sort_key])) if row.get(sort_key) is not None else 0.0, row["symbol"]))
+            rows.sort(key=lambda row: (row.get(sort_key) is None, -(float(row[sort_key])) if row.get(sort_key) is not None else 0.0,
+                                       -float(row["setup_quality"]), *tie_break(row)))
         else:
-            rows.sort(key=lambda row: (-float(row["setup_quality"]), row["symbol"]))
+            rows.sort(key=lambda row: (-float(row["setup_quality"]), *tie_break(row)))
         rows = rows[: request.result_limit]
         effective_provider = "mixed" if len(provider_success) > 1 else next(iter(provider_success), request.provider)
         resolved_universe = prefilter_meta.get("universe_spec") or {}
         requested_but_not_applicable = [c["field"] for c in resolved_universe.get("capabilities", []) if c["status"] == "not_applicable"]
-        incomplete = bool(failures or scanned < len(selected) or market_coverage < 0.999 or requested_but_not_applicable)
+        coverage_for_status = prefilter_meta.get("quotable_coverage", market_coverage)
+        incomplete = bool(failures or scanned < len(selected) or coverage_for_status < 0.999 or requested_but_not_applicable)
+        if prefilter_meta.get("derivative_not_quoted"):
+            exclusions["derivative_not_quoted"] += prefilter_meta["derivative_not_quoted"]
         status = "cancelled" if cancelled else "partial" if incomplete else "completed"
         # A quote with no change figure is unknown, not unchanged: counting it as 0.0
         # would pad the "unchanged" bucket with symbols nobody measured.
@@ -742,8 +851,7 @@ class ScanEngine:
             # Reuses this scan's own quote sweep + detail-scanned bars -- zero extra
             # provider calls.
             try:
-                snapshot = build_snapshot(quote_rows, bars_by_symbol, (effective_provider,), as_of, request.timeframe)
-                self.feature_snapshot_store.publish(snapshot)
+                result["provenance"]["feature_snapshot"] = self._publish_snapshot(quote_rows, bars_by_symbol, effective_provider, as_of, request.timeframe, scan_id)
             except Exception:  # snapshot publication must never break the scan itself
                 logging.getLogger(__name__).exception("feature_snapshot publish failed for scan %s", scan_id)
 

@@ -5,7 +5,7 @@ The table below is generated, not hand-maintained — see the marker comments.
 
 <!-- BEGIN GENERATED SETUP CATALOG (tools/generate_setup_catalog.py) -->
 
-39 setups, generated from `backend/setups.py` (`SETUPS`). Do not hand-edit the table between the markers below; run `python tools/generate_setup_catalog.py --write`.
+42 setups, generated from `backend/setups.py` (`SETUPS`). Do not hand-edit the table between the markers below; run `python tools/generate_setup_catalog.py --write`.
 | Setup | Category | Direction | Timeframes | Purpose |
 |---|---|---:|---|---|
 | Opportunity Radar | Setup Packs | Mixed | All | Runs the professional setup catalog and returns the strongest matching setup per symbol. |
@@ -39,6 +39,9 @@ The table below is generated, not hand-maintained — see the marker comments.
 | No Supply | VSA / Wyckoff | Directional | All | Narrow down bar on volume below the prior two bars and the 20-bar average, during a pullback in an uptrend. |
 | No Demand | VSA / Wyckoff | Directional | All | Narrow up bar on volume below the prior two bars and the 20-bar average, during a rally in a downtrend. |
 | Opening Range Breakout | Intraday | Mixed | 5m, 15m | First completed close above or below the 30-minute opening range of the regular session, with volume. |
+| VWAP Trend Day | Intraday | Mixed | 5m, 15m | Trend day in progress: at least 80% of session closes on one side of VWAP, EMA9 over EMA20, rising lows (falling highs) and the close in the top (bottom) quarter of the day's range. |
+| Intraday Trend Pullback | Intraday | Mixed | 5m, 15m | Inside an intraday trend (70%+ of closes on one side of VWAP, EMA9 over EMA20), a pullback in the last six bars tags EMA20 or VWAP without closing through VWAP, then a close beyond the prior bar's high (low). |
+| HOD / LOD Flag Break | Intraday | Mixed | 5m, 15m | First close through the high (low) of day after a flag of at least six bars that stays within 35% of the day's range and above (below) VWAP, on more volume than the flag's average. |
 | VWAP Reclaim / Reject | Intraday | Mixed | 5m, 15m | Close back through session VWAP after at least three bars on the other side, with volume. |
 | Stage 2 Breakout | Structure | Directional | 1d | Weinstein stage 1->2: close above the 20-bar base, above a 150-day average that is no longer falling, on 1.5x volume. |
 | Cup with Handle | Base Patterns | Directional | 1d | Prior 25% advance, 12-65% rounded cup over 30-250 bars, 5-30 bar handle no deeper than 15% in the upper half, lighter handle volume. |

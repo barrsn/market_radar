@@ -66,6 +66,11 @@ APP_REQUIRED_TRUE: tuple[tuple[str, ...], ...] = (("app", "research_only"),)
 UNIVERSE_SOURCES = {"inline", "file", "nasdaq_trader_us"}
 
 
+# provider.close_history_enabled (default true): the whole-market daily-close tier that
+# backs RS features; ~640 batched Yahoo requests once per completed session.
+APP_OPTIONAL_BOOLEANS: tuple[tuple[str, ...], ...] = (("provider", "close_history_enabled"),)
+
+
 def _walk(config: dict[str, Any], path: tuple[str, ...]) -> Any:
     node: Any = config
     for key in path:
@@ -99,6 +104,12 @@ def validate_app_config(config: dict[str, Any]) -> list[str]:
             errors.append(f"app.json: {_label(path)} must be >= {low}, got {value}")
         if high is not None and value > high:
             errors.append(f"app.json: {_label(path)} must be <= {high}, got {value}")
+
+    # Optional booleans: absent means the documented default, present must be a real bool.
+    for path in APP_OPTIONAL_BOOLEANS:
+        value = _walk(config, path)
+        if value is not None and not isinstance(value, bool):
+            errors.append(f"app.json: {_label(path)} must be true or false, got {value!r}")
 
     for path in APP_REQUIRED_STRINGS:
         value = _walk(config, path)

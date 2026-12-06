@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .api import API
 from .cache import FileCache
+from .close_history import CloseHistory
 from .broker_alpaca import FEED_SYMBOL_LIMIT, AlpacaProvider
 from .config_contract import ConfigError, validate_configs
 from .feature_snapshot import FeatureSnapshotStore
@@ -102,7 +103,11 @@ class AppContext:
         self.market = MarketContextService(self.providers, self.live, force_demo)
         self.alert_monitor = AlertMonitor(self.watch, self.live)
         self.feature_snapshots = FeatureSnapshotStore()
-        self.engine = ScanEngine(self.universes, self.providers, self.storage, self.version, self.config, self.feature_snapshots)
+        self.close_history = None
+        if not force_demo and provider_config.get("close_history_enabled", True):
+            self.close_history = CloseHistory(runtime_root / "cache" / "close_history" / "daily_closes.json.gz")
+        self.engine = ScanEngine(self.universes, self.providers, self.storage, self.version, self.config, self.feature_snapshots,
+                                 close_history=self.close_history)
         self.manager = ScanManager(self.engine, self.config["scanner"].get("max_in_memory_scans", 25))
         self.api = API(self)
 
@@ -138,6 +143,7 @@ class AppContext:
                 "yahoo": self.providers["yahoo"].status(),
                 "alpaca": self.providers["alpaca"].status(),
                 "cache": {**self.market_cache.stats(), "pruned_at_start": self.pruned_cache_entries},
+                "close_history": self.close_history.status() if self.close_history else {"state": "disabled"},
                 "capabilities": PROVIDER_CAPABILITIES,
             },
             "as_of": iso_utc(now),
